@@ -1,20 +1,40 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { NavigationContainer } from '@react-navigation/native';
+import { Provider } from 'react-redux';
+import React, { useEffect, useState } from 'react';
+import { store, hydrateFavorites } from './src/app/store';
+import AppNavigator from './src/app/navigation/AppNavigator';
+import { initAuth } from './src/app/authInit';
 
 export default function App() {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      await initAuth();
+      const state = store.getState();
+      const userId = state.auth.user?._id || state.auth.user?.id || 'guest';
+      const hasToken = !!state.auth.token;
+      // Гидратация локального избранного только если нет токена (гость/offline)
+      await hydrateFavorites(userId, hasToken);
+      if (mounted) setReady(true);
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  if (!ready) {
+    return null; // можно заменить на сплэш, если нужно
+  }
+
   return (
-    <View style={styles.container}>
-      <Text>Open up App.js to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <Provider store={store}>
+      <NavigationContainer>
+        <StatusBar style="dark" />
+        <AppNavigator />
+      </NavigationContainer>
+    </Provider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
