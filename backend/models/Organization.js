@@ -19,6 +19,12 @@ const organizationSchema = new mongoose.Schema({
   contactEmail: String,
   contactPhone: String,
   website: String,
+  city: String,
+  logoUrl: String,
+  nip: String,
+  regon: String,
+  facebook: String,
+  instagram: String,
   address: {
     street: String,
     city: String,
@@ -47,6 +53,9 @@ organizationSchema.pre('save', function(next) {
 });
 
 module.exports = mongoose.model('Organization', organizationSchema);
+
+
+
 
 
 

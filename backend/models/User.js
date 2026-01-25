@@ -41,6 +41,14 @@ const userSchema = new mongoose.Schema({
     }
   ],
   avatar: String,
+  pushEnabled: {
+    type: Boolean,
+    default: true,
+  },
+  emailEnabled: {
+    type: Boolean,
+    default: true,
+  },
   createdAt: {
     type: Date,
     default: Date.now,

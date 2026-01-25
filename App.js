@@ -5,6 +5,9 @@ import React, { useEffect, useState } from 'react';
 import { store, hydrateFavorites } from './src/app/store';
 import AppNavigator from './src/app/navigation/AppNavigator';
 import { initAuth } from './src/app/authInit';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import PushNotificationManager from './src/app/PushNotificationManager';
+import { navigationRef } from './src/app/navigation/navigationRef';
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -31,10 +34,13 @@ export default function App() {
 
   return (
     <Provider store={store}>
-      <NavigationContainer>
-        <StatusBar style="dark" />
-        <AppNavigator />
-      </NavigationContainer>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <PushNotificationManager />
+        <NavigationContainer ref={navigationRef}>
+          <StatusBar style="dark" />
+          <AppNavigator />
+        </NavigationContainer>
+      </GestureHandlerRootView>
     </Provider>
   );
 }

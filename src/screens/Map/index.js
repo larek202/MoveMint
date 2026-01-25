@@ -1,94 +1,497 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  Image,
-  FlatList,
-  SafeAreaView,
   TouchableOpacity,
+  FlatList,
   Platform,
   StatusBar,
+  ScrollView,
   RefreshControl,
+  Alert,
+  Linking,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { GoogleMaps, AppleMaps } from 'expo-maps';
+import * as Location from 'expo-location';
+import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
 import { Colors } from '../../styles/colors';
 import { useListEventsQuery } from '../../features/events/api';
+import GooglePlacesAutocomplete from '../../components/Forms/GooglePlacesAutocomplete';
+
+const normalizeId = (event) => String(event?._id || event?.id || '');
 
 const MapScreen = () => {
-  const selectorEvents = useSelector((state) => state.events.list);
-  const { refetch, isFetching } = useListEventsQuery();
+  const MapView = Platform.OS === 'android' ? GoogleMaps?.View : AppleMaps?.View;
+  const navigation = useNavigation();
+  const mapRef = useRef(null);
+  const eventsFromStore = useSelector((state) => state.events.list || []);
+  const { data: asyncEvents, refetch, isFetching } = useListEventsQuery();
+  const events = asyncEvents ?? eventsFromStore;
+
+  const [cityInput, setCityInput] = useState('');
+  const [cityFilter, setCityFilter] = useState('');
+  const [showList, setShowList] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [cityFilter, setCityFilter] = useState(selectorEvents[0]?.city ?? '');
-  const events = selectorEvents;
-  const cities = Array.from(new Set(events.map((event) => event.city)));
-  const filtered = useMemo(
-    () => events.filter((event) => (cityFilter ? event.city === cityFilter : true)),
-    [events, cityFilter]
+  const [userLocation, setUserLocation] = useState(null);
+  const [locationError, setLocationError] = useState('');
+  const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
+  const [mapCamera, setMapCamera] = useState(null);
+  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [isMapTouching, setIsMapTouching] = useState(false);
+  const filteredEvents = useMemo(() => {
+    const rawCity = (cityFilter || cityInput).trim();
+    const city = rawCity.split(',')[0].trim().toLowerCase();
+    return events.filter((event) =>
+      city ? (event.city || '').toLowerCase().includes(city) : true
+    );
+  }, [events, cityFilter, cityInput]);
+
+  const eventsWithCoords = useMemo(
+    () =>
+      filteredEvents
+        .map((event) => {
+          const latitude = Number(event?.location?.latitude);
+          const longitude = Number(event?.location?.longitude);
+          if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+            return null;
+          }
+          return { ...event, _coords: { latitude, longitude } };
+        })
+        .filter(Boolean),
+    [filteredEvents]
   );
+
+  const visibleEvents = useMemo(() => {
+    if (!mapCamera || !mapSize.width || !mapSize.height) {
+      return eventsWithCoords;
+    }
+    const { latitude, longitude } = mapCamera.coordinates || {};
+    const zoom = mapCamera.zoom ?? 11;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      return eventsWithCoords;
+    }
+    const latRad = (latitude * Math.PI) / 180;
+    const metersPerPixel = (156543.03392 * Math.cos(latRad)) / Math.pow(2, zoom);
+    const halfWidthMeters = (mapSize.width / 2) * metersPerPixel;
+    const halfHeightMeters = (mapSize.height / 2) * metersPerPixel;
+    const latDelta = halfHeightMeters / 111320;
+    const lonDelta = halfWidthMeters / (111320 * Math.cos(latRad || 1));
+    return eventsWithCoords.filter((event) => {
+      const { latitude: evLat, longitude: evLng } = event._coords;
+      return (
+        evLat >= latitude - latDelta &&
+        evLat <= latitude + latDelta &&
+        evLng >= longitude - lonDelta &&
+        evLng <= longitude + lonDelta
+      );
+    });
+  }, [eventsWithCoords, mapCamera, mapSize]);
+
+  const calloutPosition = useMemo(() => {
+    if (!selectedEvent || !mapCamera || !mapSize.width || !mapSize.height) {
+      return null;
+    }
+    const { latitude, longitude } = selectedEvent._coords || {};
+    const center = mapCamera.coordinates || {};
+    const zoom = mapCamera.zoom ?? 11;
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      !Number.isFinite(center.latitude) ||
+      !Number.isFinite(center.longitude)
+    ) {
+      return null;
+    }
+    const worldSize = 256 * Math.pow(2, zoom);
+    const project = (lat, lng) => {
+      const sin = Math.sin((lat * Math.PI) / 180);
+      const x = ((lng + 180) / 360) * worldSize;
+      const y = (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * worldSize;
+      return { x, y };
+    };
+    const centerPx = project(center.latitude, center.longitude);
+    const pointPx = project(latitude, longitude);
+    const dx = pointPx.x - centerPx.x;
+    const dy = pointPx.y - centerPx.y;
+    const screenX = mapSize.width / 2 + dx;
+    const screenY = mapSize.height / 2 + dy;
+    const calloutWidth = 160;
+    const calloutHeight = 64;
+    const padding = 8;
+    const left = Math.max(
+      padding,
+      Math.min(screenX - calloutWidth / 2, mapSize.width - calloutWidth - padding)
+    );
+    const top = Math.max(padding, screenY - calloutHeight - 48);
+    return { left, top, width: calloutWidth };
+  }, [mapCamera, mapSize, selectedEvent]);
+
+  const eventLookup = useMemo(() => {
+    return visibleEvents.reduce((acc, event) => {
+      acc[normalizeId(event)] = event;
+      return acc;
+    }, {});
+  }, [visibleEvents]);
+
+  const eventMarkers = useMemo(
+    () =>
+      visibleEvents.map((event) => ({
+        id: normalizeId(event),
+        coordinates: event._coords,
+        showCallout: false,
+      })),
+    [visibleEvents]
+  );
+
+  const fetchUserLocation = useCallback(async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setLocationError('Brak dostępu do lokalizacji.');
+        return null;
+      }
+      const lastKnown = await Location.getLastKnownPositionAsync();
+      const position = lastKnown
+        ? lastKnown
+        : await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+      const coords = {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+      };
+      setUserLocation(coords);
+      setLocationError('');
+      return coords;
+    } catch (error) {
+      setLocationError('Nie udało się pobrać lokalizacji.');
+      return null;
+    }
+  }, []);
+
+  const promptEnableLocation = useCallback(() => {
+    Alert.alert(
+      'Włącz lokalizację',
+      'Aby skorzystać z tej funkcji, włącz dostęp do lokalizacji w ustawieniach telefonu.',
+      [
+        { text: 'Anuluj', style: 'cancel' },
+        { text: 'Ustawienia', onPress: () => Linking.openSettings() },
+      ]
+    );
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      const coords = await fetchUserLocation();
+      if (!mounted || !coords) return;
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [fetchUserLocation]);
+
+  const fallbackCoordinates = eventsWithCoords[0]?.location
+    ? {
+        latitude: eventsWithCoords[0].location.latitude,
+        longitude: eventsWithCoords[0].location.longitude,
+      }
+    : { latitude: 52.2297, longitude: 21.0122 };
+
+  const initialCameraPosition = useMemo(
+    () => ({
+      coordinates: fallbackCoordinates,
+      zoom: 11,
+    }),
+    [fallbackCoordinates]
+  );
+
+  const mapUiSettings = useMemo(
+    () =>
+      Platform.OS === 'android'
+        ? {
+            zoomControlsEnabled: false,
+            myLocationButtonEnabled: false,
+            mapToolbarEnabled: false,
+          }
+        : {
+            myLocationButtonEnabled: false,
+          },
+    []
+  );
+
+  useEffect(() => {
+    if (!userLocation || !mapRef.current?.setCameraPosition) return;
+    mapRef.current.setCameraPosition({
+      coordinates: userLocation,
+      zoom: 12,
+      duration: 600,
+    });
+    setMapCamera({ coordinates: userLocation, zoom: 12 });
+  }, [userLocation]);
+
+  const handleOpenDetails = useCallback(
+    (eventId) => navigation.navigate('EventDetails', { eventId }),
+    [navigation]
+  );
+
+  const handleCenterOnUser = useCallback(async () => {
+    const coords = userLocation || (await fetchUserLocation());
+    if (!coords) {
+      promptEnableLocation();
+      return;
+    }
+    if (!mapRef.current?.setCameraPosition) return;
+    mapRef.current.setCameraPosition({
+      coordinates: coords,
+      zoom: 12,
+      duration: 600,
+    });
+    setMapCamera({ coordinates: coords, zoom: 12 });
+  }, [fetchUserLocation, promptEnableLocation, userLocation]);
+
+  const mapIsAvailable = !!MapView;
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refetch();
-    setRefreshing(false);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
   }, [refetch]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <FlatList
-        data={filtered}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <View style={styles.eventRow}>
-            <View style={styles.dot} />
-            <View>
-              <Text style={styles.eventName}>{item.title}</Text>
-              <Text style={styles.eventMeta}>{item.city}</Text>
-            </View>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing || isFetching}
+            onRefresh={onRefresh}
+            tintColor={Colors.primary}
+            enabled={!isMapTouching}
+          />
+        }
+        showsVerticalScrollIndicator={false}
+        scrollEnabled={!isMapTouching}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.container}>
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>Mapa wydarzeń</Text>
+            <Text style={styles.subtitle}>Odkrywaj aktywności w okolicy</Text>
+            {locationError ? (
+              <Text style={styles.locationError}>{locationError}</Text>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={styles.filters}>
+          <GooglePlacesAutocomplete
+            label="Miasto"
+            value={cityInput}
+            onChange={(text) => {
+              setCityInput(text);
+              if (cityFilter) {
+                setCityFilter('');
+              }
+            }}
+            placeholder="Wpisz miasto"
+            type="cities"
+            disableValidation={true}
+            onPlaceSelect={(place) => {
+              const rawDescription = place?.description || '';
+              const cityLabel =
+                place?.city || (rawDescription ? rawDescription.split(',')[0].trim() : '');
+              setCityInput(cityLabel);
+              setCityFilter(cityLabel);
+              if (place?.location && mapRef.current?.setCameraPosition) {
+                const coords = {
+                  latitude: place.location.lat,
+                  longitude: place.location.lng,
+                };
+                mapRef.current.setCameraPosition({
+                  coordinates: coords,
+                  zoom: 12,
+                  duration: 500,
+                });
+                setMapCamera({ coordinates: coords, zoom: 12 });
+              }
+            }}
+          />
+
+          <TouchableOpacity
+            style={styles.secondaryButton}
+            onPress={() => setShowList((prev) => !prev)}
+          >
+            <Ionicons name={showList ? 'map-outline' : 'list-outline'} size={16} color={Colors.primary} />
+            <Text style={styles.secondaryButtonText}>
+              {showList ? 'Pokaż tylko mapę' : 'Pokaż listę'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View
+          style={styles.mapWrapper}
+          onLayout={(event) => {
+            const { width, height } = event.nativeEvent.layout;
+            setMapSize({ width, height });
+          }}
+          onTouchStart={() => setIsMapTouching(true)}
+          onTouchMove={() => setIsMapTouching(true)}
+          onTouchEnd={() => setIsMapTouching(false)}
+          onTouchCancel={() => setIsMapTouching(false)}
+        >
+        {mapIsAvailable ? (
+          <MapView
+            ref={mapRef}
+            style={StyleSheet.absoluteFill}
+            cameraPosition={initialCameraPosition}
+            uiSettings={mapUiSettings}
+            markers={eventMarkers}
+            onMarkerClick={(marker) => {
+              const event = marker?.id ? eventLookup[marker.id] : null;
+              if (event) {
+                const zoom = Math.min((mapCamera?.zoom ?? 11) + 1, 18);
+                mapRef.current?.setCameraPosition?.({
+                  coordinates: event._coords,
+                  zoom,
+                  duration: 400,
+                });
+                setMapCamera({ coordinates: event._coords, zoom });
+                setSelectedEvent(event);
+              }
+            }}
+            onMapClick={() => setSelectedEvent(null)}
+            onCameraMove={(event) => {
+              if (event?.coordinates) {
+                setMapCamera({
+                  coordinates: event.coordinates,
+                  zoom: event.zoom,
+                });
+              }
+            }}
+          />
+        ) : (
+          <View style={styles.mapFallback}>
+            <Text style={styles.fallbackTitle}>Mapa wymaga modułu expo-maps</Text>
+            <Text style={styles.fallbackText}>
+              Zainstaluj build z expo-maps (npx expo prebuild --clean && npx expo run:android) i
+              uruchom przez dev-client.
+            </Text>
           </View>
         )}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <Text style={styles.title}>Mapa wydarzeń</Text>
-            <View style={styles.row}>
-              <Text style={styles.small}>Wybierz miasto</Text>
-              <Text style={styles.small}>{filtered.length} lokale</Text>
-            </View>
-            <View style={styles.chipRow}>
-              {cities.map((city) => (
-                <TouchableOpacity
-                  key={city}
-                  style={[styles.chip, cityFilter === city && styles.chipActive]}
-                  onPress={() => setCityFilter(city)}
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      cityFilter === city && styles.chipTextActive,
-                    ]}
-                  >
-                    {city}
+
+        {selectedEvent ? (
+          <View
+            style={[
+              styles.mapCallout,
+              calloutPosition ? { left: calloutPosition.left, top: calloutPosition.top } : null,
+            ]}
+          >
+            <TouchableOpacity
+              style={[
+                styles.mapCalloutButton,
+                calloutPosition ? { width: calloutPosition.width } : null,
+              ]}
+              onPress={() => handleOpenDetails(normalizeId(selectedEvent))}
+            >
+              <Text style={styles.mapCalloutTitle} numberOfLines={2}>
+                {selectedEvent.title}
+              </Text>
+              {(() => {
+                const raw =
+                  Array.isArray(selectedEvent.categories) && selectedEvent.categories.length
+                    ? selectedEvent.categories
+                    : typeof selectedEvent.categories === 'string'
+                    ? selectedEvent.categories.split(',')
+                    : selectedEvent.category
+                    ? [selectedEvent.category]
+                    : [];
+                const categories = raw.map((item) => String(item).trim()).filter(Boolean);
+                if (!categories.length) return null;
+                const visible = categories.slice(0, 2);
+                const extra = categories.length - visible.length;
+                const label = extra > 0 ? `${visible.join(', ')} +${extra}` : visible.join(', ');
+                return (
+                  <Text style={styles.mapCalloutMeta} numberOfLines={1}>
+                    {label}
                   </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <View style={styles.mapPlaceholder}>
-              <Image
-                source={{
-                  uri: 'https://images.unsplash.com/photo-1435224654926-ecc9f7fa028c?auto=format&fit=crop&w=900&q=60',
-                }}
-                style={styles.mapImage}
-              />
-              <Text style={styles.mapLabel}>Nadchodzące aktywności w Twojej okolicy</Text>
-            </View>
+                );
+              })()}
+            </TouchableOpacity>
           </View>
-        }
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
-        refreshControl={
-          <RefreshControl refreshing={refreshing || isFetching} onRefresh={onRefresh} />
-        }
-        contentContainerStyle={styles.listContent}
-        showsVerticalScrollIndicator={false}
-      />
+        ) : null}
+
+        <View style={styles.mapOverlayBottom}>
+          <TouchableOpacity style={styles.overlayIconButton} onPress={handleCenterOnUser}>
+            <Ionicons name="navigate-outline" size={18} color={Colors.textPrimary} />
+          </TouchableOpacity>
+        </View>
+        </View>
+
+        {showList && (
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <View>
+                <Text style={styles.sheetTitle}>Wydarzenia w widoku</Text>
+                <Text style={styles.sheetMeta}>
+                  {visibleEvents.length} {visibleEvents.length === 1 ? 'pozycja' : 'pozycji'}
+                </Text>
+              </View>
+            </View>
+
+            <FlatList
+              data={visibleEvents}
+              keyExtractor={(item) => normalizeId(item)}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.cardsRow}
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.card}
+                  onPress={() => handleOpenDetails(normalizeId(item))}
+                  activeOpacity={0.9}
+                >
+                  <View style={styles.cardHeader}>
+                    <Text style={styles.cardTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    <Text style={styles.cardCategory}>{item.category}</Text>
+                  </View>
+                  <View style={styles.cardMetaRow}>
+                    <Ionicons name="location-outline" size={14} color={Colors.textSecondary} />
+                    <Text style={styles.cardMetaText} numberOfLines={1}>
+                      {item.city}
+                    </Text>
+                  </View>
+                  <View style={styles.cardMetaRow}>
+                    <Ionicons name="calendar-outline" size={14} color={Colors.textSecondary} />
+                    <Text style={styles.cardMetaText} numberOfLines={1}>
+                      {item.date
+                        ? new Date(item.date).toLocaleString('pl-PL', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : 'Termin wkrótce'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              )}
+            />
+          </View>
+        )}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 };
@@ -97,104 +500,198 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 0,
+    
+  },
+  container: {
+    flex: 1,
+    
+  },
+  scrollContent: {
+    flexGrow: 1,
   },
   header: {
-    padding: 20,
-    paddingTop: 24,
-    backgroundColor: Colors.background,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 0,
+    paddingBottom: 12,
   },
   title: {
     fontSize: 24,
     fontWeight: '700',
     color: Colors.textPrimary,
-    marginBottom: 16,
   },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  small: {
+  subtitle: {
     color: Colors.textSecondary,
-    fontSize: 13,
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginBottom: 18,
-  },
-  chip: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 20,
-    paddingVertical: 6,
-    paddingHorizontal: 16,
-    marginRight: 8,
-    marginBottom: 12,
-    backgroundColor: Colors.surface,
-  },
-  chipActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  chipText: {
-    color: Colors.textSecondary,
-  },
-  chipTextActive: {
-    color: Colors.surface,
-  },
-  mapPlaceholder: {
-    height: 220,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginBottom: 18,
-    overflow: 'hidden',
-  },
-  mapImage: {
-    width: '100%',
-    height: '100%',
-  },
-  mapLabel: {
-    position: 'absolute',
-    bottom: 12,
-    left: 16,
-    color: Colors.surface,
-    fontWeight: '600',
-    backgroundColor: 'rgba(15,23,42,0.6)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-  },
-  listContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 24,
-  },
-  eventRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-  },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 6,
-    backgroundColor: Colors.primary,
-    marginRight: 12,
-  },
-  eventName: {
-    fontWeight: '600',
-    color: Colors.textPrimary,
-  },
-  eventMeta: {
-    color: Colors.textSecondary,
-    fontSize: 13,
     marginTop: 4,
   },
-  separator: {
-    height: 1,
+  locationError: {
+    color: Colors.accent,
+    marginTop: 6,
+    fontSize: 12,
+  },
+  filters: {
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    gap: 10,
+    zIndex: 40,
+  },
+  secondaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: 'rgba(99, 102, 241, 0.08)',
+    gap: 8,
+  },
+  secondaryButtonText: {
+    color: Colors.primary,
+    fontWeight: '700',
+  },
+  mapWrapper: {
+    flex: 1,
+    marginHorizontal: 20,
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  mapCallout: {
+    position: 'absolute',
+    alignItems: 'center',
+  },
+  mapCalloutButton: {
+    backgroundColor: '#EAF1FF',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    shadowColor: Colors.textPrimary,
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+  },
+  mapCalloutTitle: {
+    color: Colors.textPrimary,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  mapCalloutMeta: {
+    color: Colors.textSecondary,
+    marginTop: 6,
+    textAlign: 'center',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  mapOverlayBottom: {
+    position: 'absolute',
+    bottom: 12,
+    right: 12,
+    flexDirection: 'column',
+    gap: 10,
+  },
+  mapFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+    backgroundColor: Colors.background,
+  },
+  fallbackTitle: {
+    fontWeight: '700',
+    fontSize: 16,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  fallbackText: {
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  overlayIconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  sheet: {
+    height: 240,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    backgroundColor: Colors.surface,
+    paddingTop: 10,
+    paddingBottom: 18,
+    paddingHorizontal: 16,
+  },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 42,
+    height: 4,
+    borderRadius: 2,
     backgroundColor: Colors.border,
+    marginBottom: 10,
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  sheetTitle: {
+    fontWeight: '700',
+    color: Colors.textPrimary,
+    fontSize: 16,
+  },
+  sheetMeta: {
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  cardsRow: {
+    paddingHorizontal: 4,
+    paddingBottom: 8,
+  },
+  card: {
+    width: 240,
+    marginRight: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+    padding: 14,
+  },
+  cardHeader: {
+    marginBottom: 8,
+  },
+  cardTitle: {
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  cardCategory: {
+    color: Colors.textSecondary,
+    marginTop: 4,
+    fontSize: 12,
+  },
+  cardMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
+  },
+  cardMetaText: {
+    color: Colors.textSecondary,
+    flex: 1,
   },
 });
 

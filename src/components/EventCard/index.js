@@ -33,7 +33,7 @@ const EventCard = ({
   // Используем первое изображение из массива images, если есть, иначе используем image
   const imageUri = item.images && item.images.length > 0 
     ? item.images[0] 
-    : (item.image || 'https://placehold.co/600x360?text=Event');
+    : (item.image || 'https://placehold.co/600x360?text=Wydarzenie');
   
   // Используем _id для MongoDB или id для других источников
   const eventId = item._id || item.id;
@@ -43,6 +43,10 @@ const EventCard = ({
     : item.category
       ? [item.category]
       : [];
+  const visibleCategories = categories.slice(0, 2);
+  const categoryLabel = visibleCategories.length
+    ? `${visibleCategories.join(', ')}${categories.length > 2 ? ' +' : ''}`
+    : '';
 
   return (
     <View style={styles.card}>
@@ -66,13 +70,13 @@ const EventCard = ({
         <Ionicons
           name={isFavorite ? 'heart' : 'heart-outline'}
           size={22}
-          color={isFavorite ? Colors.accent : Colors.surface}
+          color={isFavorite ? Colors.danger : Colors.surface}
         />
       </TouchableOpacity>
       <View style={styles.content}>
         <View style={styles.header}>
           <Text style={styles.category}>
-            {categories.length ? categories.join(', ') : ''}
+            {categoryLabel}
           </Text>
           <Text style={styles.city}>{item.city}</Text>
         </View>

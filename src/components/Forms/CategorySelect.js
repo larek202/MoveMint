@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   label: {
     color: Colors.textSecondary,
     marginBottom: 6,
-    fontSize: 14,
+    fontSize: 12,
   },
   required: {
     color: Colors.accent,
@@ -185,4 +185,7 @@ const styles = StyleSheet.create({
 });
 
 export default CategorySelect;
+
+
+
 

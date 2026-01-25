@@ -13,9 +13,16 @@ import {
   Image,
   Alert,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useDispatch, useSelector } from 'react-redux';
 import { Colors } from '../../styles/colors';
-import { logout, useUpdateProfileMutation, setCredentials } from '../../features/auth';
+import {
+  logout,
+  useUpdateProfileMutation,
+  setCredentials,
+  updateUser,
+  useUpdateNotificationsMutation,
+} from '../../features/auth';
 import * as ImagePicker from 'expo-image-picker';
 import { uploadImages } from '../../utils/uploadImages';
 
@@ -26,8 +33,9 @@ const ProfileScreen = ({ navigation }) => {
   const favoritesCount = useSelector((state) => state.favorites.ids.length);
   const token = useSelector((state) => state.auth.token);
   const [pushEnabled, setPushEnabled] = useState(true);
-  const [emailEnabled, setEmailEnabled] = useState(false);
+  const [emailEnabled, setEmailEnabled] = useState(true);
   const [updateProfile, { isLoading: isUpdatingAvatar }] = useUpdateProfileMutation();
+  const [updateNotifications] = useUpdateNotificationsMutation();
   
   // Imię i nazwisko wyświetlamy oddzielnie; fallback na name, a potem na "Użytkownik"
   const computedFirstName = user.firstName || (user.name ? user.name.split(' ')[0] : '');
@@ -35,6 +43,12 @@ const ProfileScreen = ({ navigation }) => {
   const userEmail = user.email || '';
 
   const [refreshing, setRefreshing] = useState(false);
+  React.useEffect(() => {
+    setPushEnabled(user?.pushEnabled !== false);
+  }, [user?.pushEnabled]);
+  React.useEffect(() => {
+    setEmailEnabled(user?.emailEnabled !== false);
+  }, [user?.emailEnabled]);
   const onRefresh = useCallback(async () => {
     // Если нет реального запроса — просто быстрый спиннер
     setRefreshing(true);
@@ -43,7 +57,7 @@ const ProfileScreen = ({ navigation }) => {
 
   const handleChangePhoto = async () => {
     if (!userEmail) {
-      Alert.alert('Błąd', 'Brak adresu email w profilu. Uzupełnij go przed zmianą zdjęcia.');
+      Alert.alert('Błąd', 'Brak adresu e-mail w profilu. Uzupełnij go przed zmianą zdjęcia.');
       return;
     }
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -80,6 +94,7 @@ const ProfileScreen = ({ navigation }) => {
     }
   };
 
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
@@ -115,24 +130,26 @@ const ProfileScreen = ({ navigation }) => {
         </View>
         {userEmail ? (
           <View style={styles.infoRow}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={styles.label}>E-mail</Text>
             <Text style={styles.value}>{userEmail}</Text>
           </View>
         ) : null}
-        <View style={styles.card}>
-          <View style={styles.roleRow}>
-            <Text style={styles.roleInline}>
-              Rola:{' '}
-              <Text
-                style={styles.roleValue}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {user.role === 'organizer' ? 'Organizator 💼' : 'Użytkownik'}
+        {user.role === 'organizer' ? (
+          <View style={styles.card}>
+            <View style={styles.roleRow}>
+              <Text style={styles.roleInline}>
+                Rola:{' '}
+                <Text
+                  style={styles.roleValue}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  Organizator 💼
+                </Text>
               </Text>
-            </Text>
+            </View>
           </View>
-        </View>
+        ) : null}
         <View style={styles.statsRow}>
           <TouchableOpacity
             style={styles.stat}
@@ -155,27 +172,65 @@ const ProfileScreen = ({ navigation }) => {
           <Text style={styles.sectionTitle}>Powiadomienia</Text>
           <View style={styles.settingRow}>
             <Text style={styles.settingLabel}>Push</Text>
-            <Switch value={pushEnabled} onValueChange={setPushEnabled} />
+            <Switch
+              value={pushEnabled}
+              onValueChange={async (value) => {
+                setPushEnabled(value);
+                try {
+                  const resp = await updateNotifications({ pushEnabled: value }).unwrap();
+                  if (resp?.user) {
+                    dispatch(updateUser(resp.user));
+                  }
+                  const storageKey = `push_enabled_${user?._id || user?.id || 'guest'}`;
+                  await AsyncStorage.setItem(storageKey, value ? '1' : '0');
+                } catch (e) {
+                  setPushEnabled((prev) => !prev);
+                  Alert.alert('Błąd', e?.message || 'Nie udało się zapisać ustawień.');
+                }
+              }}
+            />
           </View>
           <View style={styles.settingRow}>
             <Text style={styles.settingLabel}>E-mail</Text>
-            <Switch value={emailEnabled} onValueChange={setEmailEnabled} />
+            <Switch
+              value={emailEnabled}
+              onValueChange={async (value) => {
+                setEmailEnabled(value);
+                try {
+                  const resp = await updateNotifications({ emailEnabled: value }).unwrap();
+                  if (resp?.user) {
+                    dispatch(updateUser(resp.user));
+                  }
+                } catch (e) {
+                  setEmailEnabled((prev) => !prev);
+                  Alert.alert('Błąd', e?.message || 'Nie udało się zapisać ustawień.');
+                }
+              }}
+            />
           </View>
         </View>
-        {!user.role || user.role !== 'organizer' ? (
-          <TouchableOpacity
-            style={styles.secondaryButton}
-            onPress={() => navigation.navigate('BecomeOrganizer')}
-          >
-            <Text style={styles.secondaryButtonText}>Zostań organizatorem</Text>
-          </TouchableOpacity>
-        ) : null}
         <TouchableOpacity
           style={styles.secondaryButton}
           onPress={() => navigation.navigate('ProfileSettings')}
         >
           <Text style={styles.secondaryButtonText}>Edytuj dane</Text>
         </TouchableOpacity>
+        {!user.role || user.role !== 'organizer' ? (
+          <TouchableOpacity
+            style={styles.organizerButton}
+            onPress={() => navigation.navigate('BecomeOrganizer')}
+          >
+            <Text style={styles.organizerButtonText}>Zostań organizatorem</Text>
+          </TouchableOpacity>
+        ) : null}
+        {user.role === 'organizer' ? (
+          <TouchableOpacity
+            style={styles.organizerButton}
+            onPress={() => navigation.navigate('OrganizerPanel')}
+          >
+            <Text style={styles.organizerButtonText}>Panel organizatora</Text>
+          </TouchableOpacity>
+        ) : null}
         <TouchableOpacity style={styles.logoutButton} onPress={() => dispatch(logout())}>
           <Text style={styles.logoutText}>Wyloguj się</Text>
         </TouchableOpacity>
@@ -189,13 +244,13 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 0,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 16,
   },
   container: {
     flexGrow: 1,
     backgroundColor: Colors.background,
-    padding: 24,
-    paddingBottom: 220,
+    paddingHorizontal: 20,
+    paddingTop: 0,
   },
   title: {
     fontSize: 24,
@@ -315,6 +370,19 @@ const styles = StyleSheet.create({
     color: Colors.surface,
     fontWeight: '700',
   },
+  organizerButton: {
+    backgroundColor: 'transparent',
+    paddingVertical: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+  },
+  organizerButtonText: {
+    color: Colors.primary,
+    fontWeight: '700',
+  },
   statLabel: {
     color: Colors.textSecondary,
     fontSize: 13,
@@ -330,7 +398,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',
-    backgroundColor: Colors.accent,
+    backgroundColor: '#f15c5c',
     marginBottom: 40,
   },
   logoutText: {
@@ -340,4 +408,3 @@ const styles = StyleSheet.create({
 });
 
 export default ProfileScreen;
-

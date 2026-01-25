@@ -34,7 +34,7 @@ const styles = StyleSheet.create({
   label: {
     color: Colors.textSecondary,
     marginBottom: 6,
-    fontSize: 14,
+    fontSize: 12,
   },
   input: {
     borderWidth: 1,
@@ -52,4 +52,7 @@ const styles = StyleSheet.create({
 });
 
 export default TextInputField;
+
+
+
 

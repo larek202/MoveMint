@@ -21,6 +21,7 @@ const GooglePlacesAutocomplete = ({
   type = 'cities', // 'cities' для городов, 'address' для адресов
   onPlaceSelect,
   required = false,
+  disableValidation = false,
 }) => {
   const [query, setQuery] = useState(value || '');
   const [predictions, setPredictions] = useState([]);
@@ -217,7 +218,9 @@ const GooglePlacesAutocomplete = ({
             setTimeout(() => {
               if (!isSelectingRef.current) {
                 setShowSuggestions(false);
-                validateSelection();
+                if (!disableValidation) {
+                  validateSelection();
+                }
               }
               isSelectingRef.current = false;
             }, 300);
@@ -266,7 +269,7 @@ const styles = StyleSheet.create({
   label: {
     color: Colors.textSecondary,
     marginBottom: 6,
-    fontSize: 14,
+    fontSize: 12,
   },
   required: {
     color: Colors.accent,
@@ -324,4 +327,7 @@ const styles = StyleSheet.create({
 });
 
 export default GooglePlacesAutocomplete;
+
+
+
 

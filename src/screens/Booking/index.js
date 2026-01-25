@@ -12,17 +12,21 @@ import {
   Image,
 } from 'react-native';
 import { useSelector, useDispatch } from 'react-redux';
+import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../styles/colors';
 import EventCard from '../../components/EventCard';
 import { useListEventsQuery } from '../../features/events/api';
 import { useGetBookingsQuery, useDeleteBookingMutation } from '../../features/bookings/api';
 import { addFavorite, removeFavorite } from '../../features/favorites';
+import { useAddFavoriteMutation, useRemoveFavoriteMutation } from '../../features/favorites/api';
 
 const BookingScreen = ({ navigation }) => {
   const dispatch = useDispatch();
   const bookings = useSelector((state) => state.bookings.list);
   const eventsFromStore = useSelector((state) => state.events.list);
   const favoriteIds = useSelector((state) => state.favorites.ids);
+  const [addFavoriteApi] = useAddFavoriteMutation();
+  const [removeFavoriteApi] = useRemoveFavoriteMutation();
   const isAuthenticated = useSelector((state) => !!state.auth.token);
   const userId = useSelector((state) => state.auth.user?._id || state.auth.user?.id);
   const { data: bookingsData, refetch: refetchBookings, isFetching: isFetchingBookings } = useGetBookingsQuery(
@@ -56,12 +60,17 @@ const BookingScreen = ({ navigation }) => {
           isPast,
         };
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .sort((a, b) => {
+        if (a.isPast !== b.isPast) {
+          return a.isPast ? 1 : -1;
+        }
+        const aTime = a.event?.date ? new Date(a.event.date).getTime() : Number.MAX_SAFE_INTEGER;
+        const bTime = b.event?.date ? new Date(b.event.date).getTime() : Number.MAX_SAFE_INTEGER;
+        return aTime - bTime;
+      });
   }, [bookingsList, events]);
 
-  const favorites = useMemo(() => {
-    return events.filter((event) => favoriteIds.includes(event._id || event.id));
-  }, [events, favoriteIds]);
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -69,34 +78,32 @@ const BookingScreen = ({ navigation }) => {
     setRefreshing(false);
   }, [refetchEvents, refetchBookings]);
 
+  const toggleFavorite = useCallback(
+    async (eventId) => {
+      if (!eventId) return;
+      const isFav = favoriteIds.includes(eventId);
+      try {
+        if (isFav) {
+          dispatch(removeFavorite(eventId));
+          await removeFavoriteApi(eventId);
+        } else {
+          dispatch(addFavorite(eventId));
+          await addFavoriteApi(eventId);
+        }
+      } catch {
+        if (isFav) {
+          dispatch(addFavorite(eventId));
+        } else {
+          dispatch(removeFavorite(eventId));
+        }
+      }
+    },
+    [dispatch, addFavoriteApi, removeFavoriteApi, favoriteIds]
+  );
+
   const renderHeader = () => (
     <View style={styles.header}>
       <Text style={styles.title}>Moje rezerwacje</Text>
-      {favorites.length > 0 && (
-        <View style={styles.favoriteBlock}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Ulubione</Text>
-            <Text style={styles.sectionHint}>{favorites.length} wydarzeń</Text>
-          </View>
-          <FlatList
-            data={favorites}
-            horizontal
-            keyExtractor={(item) => item._id || item.id}
-            showsHorizontalScrollIndicator={false}
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                style={styles.smallCard}
-                onPress={() => navigation.navigate('EventDetails', { eventId: item._id || item.id })}
-              >
-                <Text style={styles.smallCardTitle}>{item.title}</Text>
-              <Text style={styles.smallCardMeta}>
-                {item.city || '—'} • {(item.categories && item.categories.join(', ')) || item.category || '—'}
-              </Text>
-              </TouchableOpacity>
-            )}
-          />
-        </View>
-      )}
     </View>
   );
 
@@ -105,30 +112,76 @@ const BookingScreen = ({ navigation }) => {
       <FlatList
         data={enriched}
         keyExtractor={(item) => item._id || item.id || item.eventId}
-        renderItem={({ item }) => (
-          <View style={[styles.bookingCard, item.isPast && styles.bookingCardPast]}>
-            {item.event.images && item.event.images.length > 0 ? (
-              <Image
-                source={{ uri: item.event.images[0] }}
-                style={styles.eventImage}
-                resizeMode="cover"
-              />
-            ) : null}
+        renderItem={({ item }) => {
+          const eventId = item.event?._id || item.event?.id;
+          return (
+            <TouchableOpacity
+              style={[styles.bookingCard, item.isPast && styles.bookingCardPast]}
+              onPress={() => navigation.navigate('EventDetails', { eventId })}
+              activeOpacity={0.85}
+            >
+              {item.event.images && item.event.images.length > 0 ? (
+                <View style={styles.imageWrapper}>
+                  <Image
+                    source={{ uri: item.event.images[0] }}
+                    style={styles.eventImage}
+                    resizeMode="cover"
+                  />
+                  <TouchableOpacity
+                    style={styles.favoriteToggle}
+                    onPress={() => toggleFavorite(eventId)}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons
+                      name={favoriteIds.includes(eventId) ? 'heart' : 'heart-outline'}
+                      size={22}
+                      color={favoriteIds.includes(eventId) ? Colors.danger : Colors.surface}
+                    />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  style={styles.favoriteToggle}
+                  onPress={() => toggleFavorite(eventId)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons
+                    name={favoriteIds.includes(eventId) ? 'heart' : 'heart-outline'}
+                    size={22}
+                    color={favoriteIds.includes(eventId) ? Colors.accent : Colors.surface}
+                  />
+                </TouchableOpacity>
+              )}
+            <View style={styles.metaRow}>
+              <Text style={styles.eventCategories}>
+                {(() => {
+                  const categories = Array.isArray(item.event.categories) && item.event.categories.length > 0
+                    ? item.event.categories.filter(Boolean)
+                    : item.event.category
+                      ? [item.event.category]
+                      : [];
+                  const visible = categories.slice(0, 2);
+                  return visible.length
+                    ? `${visible.join(', ')}${categories.length > 2 ? ' +' : ''}`
+                    : '';
+                })()}
+              </Text>
+            </View>
             <Text style={styles.eventTitle}>{item.event.title}</Text>
+            <Text style={styles.eventCity}>{item.event.city || ''}</Text>
             <Text style={styles.eventMeta}>
-              {item.event.date ? new Date(item.event.date).toLocaleDateString('pl-PL') : '—'} • {item.seats || 1} miejsca
+              {item.event.date
+                ? `${new Date(item.event.date).toLocaleDateString('pl-PL')} • ${new Date(
+                    item.event.date
+                  ).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}`
+                : '—'}
             </Text>
             <Text style={styles.status}>
               {item.isPast ? 'Zrealizowane' : 'Zaplanowane'}
             </Text>
-            <Text
-              style={styles.link}
-              onPress={() => navigation.navigate('EventDetails', { eventId: item.event._id || item.event.id })}
-            >
-              Zobacz szczegóły
-            </Text>
-          </View>
-        )}
+            </TouchableOpacity>
+          );
+        }}
         ListHeaderComponent={renderHeader}
         ListEmptyComponent={<Text style={styles.empty}>Brak aktywnych rezerwacji.</Text>}
         contentContainerStyle={styles.listContent}
@@ -148,11 +201,11 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 0,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 16,
   },
   header: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingHorizontal: 0,
+    paddingTop: 0,
     paddingBottom: 12,
   },
   title: {
@@ -173,15 +226,42 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     marginBottom: 16,
   },
+  imageWrapper: {
+    borderRadius: 12,
+    overflow: 'hidden',
+    marginBottom: 12,
+    position: 'relative',
+  },
+  favoriteToggle: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    backgroundColor: 'rgba(15,23,42,0.6)',
+    padding: 6,
+    borderRadius: 20,
+    zIndex: 2,
+  },
   eventImage: {
     width: '100%',
     height: 160,
-    borderRadius: 12,
-    marginBottom: 12,
     backgroundColor: Colors.border,
   },
   bookingCardPast: {
-    backgroundColor: '#EFF0F3',
+    backgroundColor: Colors.surface,
+    opacity: 0.55,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  eventCategories: {
+    color: Colors.secondary,
+    fontWeight: '600',
+  },
+  eventCity: {
+    color: Colors.textSecondary,
+    fontSize: 12,
   },
   eventTitle: {
     fontSize: 18,
@@ -196,43 +276,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
     fontWeight: '600',
     color: Colors.primary,
-  },
-  link: {
-    marginTop: 12,
-    color: Colors.accent,
-    fontWeight: '600',
-  },
-  favoriteBlock: {
-    marginBottom: 20,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  sectionTitle: {
-    fontWeight: '700',
-    color: Colors.textPrimary,
-  },
-  sectionHint: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-  },
-  smallCard: {
-    padding: 12,
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginRight: 12,
-  },
-  smallCardTitle: {
-    fontWeight: '600',
-  },
-  smallCardMeta: {
-    color: Colors.textSecondary,
-    fontSize: 13,
   },
   empty: {
     textAlign: 'center',

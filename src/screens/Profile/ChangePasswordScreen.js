@@ -76,11 +76,13 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 0,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 16,
   },
   container: {
     flex: 1,
-    padding: 24,
+    paddingHorizontal: 20,
+    paddingTop: 0,
+    paddingBottom: 24,
   },
   title: {
     fontSize: 24,
@@ -105,6 +107,8 @@ const styles = StyleSheet.create({
 });
 
 export default ChangePasswordScreen;
+
+
 
 
 

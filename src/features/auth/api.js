@@ -56,6 +56,13 @@ export const authApi = createApi({
         body: payload,
       }),
     }),
+    updateNotifications: builder.mutation({
+      query: (payload) => ({
+        url: '/auth/notifications',
+        method: 'PUT',
+        body: payload,
+      }),
+    }),
 
     // Получить текущего пользователя
     getMe: builder.query({
@@ -73,5 +80,9 @@ export const {
   useUpdateProfileMutation,
   useChangePasswordMutation,
   useGetMeQuery,
+  useUpdateNotificationsMutation,
 } = authApi;
+
+
+
 

@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // URL вашего backend API (должен совпадать с api.js)
 const API_BASE_URL = __DEV__ 
-  ? 'http://10.195.29.204:3000/api'  // ЗАМЕНИТЕ на IP вашего компьютера!
+  ? 'http://192.168.1.110:3000/api'  // ЗАМЕНИТЕ на IP вашего компьютера!
   : 'https://your-api.com/api';   // Для продакшена
 
 /**
@@ -80,4 +80,7 @@ export const uploadImages = async (imageUris) => {
     );
   }
 };
+
+
+
 

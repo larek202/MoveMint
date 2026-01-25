@@ -10,7 +10,7 @@ const authenticate = async (req, res, next) => {
     const token = req.headers.authorization?.replace('Bearer ', '');
     
     if (!token) {
-      return res.status(401).json({ error: 'Токен не предоставлен' });
+      return res.status(401).json({ error: 'Brak tokenu' });
     }
 
     const jwt = require('jsonwebtoken');
@@ -18,14 +18,14 @@ const authenticate = async (req, res, next) => {
     
     const user = await User.findById(decoded.userId);
     if (!user) {
-      return res.status(404).json({ error: 'Пользователь не найден' });
+      return res.status(404).json({ error: 'Nie znaleziono użytkownika' });
     }
 
     req.user = user;
     next();
   } catch (error) {
     if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
-      return res.status(401).json({ error: 'Невалидный или истекший токен' });
+      return res.status(401).json({ error: 'Nieprawidłowy lub wygasły token' });
     }
     res.status(500).json({ error: error.message });
   }
@@ -35,7 +35,7 @@ const authenticate = async (req, res, next) => {
 router.post('/', authenticate, uploadMultiple, async (req, res) => {
   try {
     if (!req.files || req.files.length === 0) {
-      return res.status(400).json({ error: 'Нет файлов для загрузки' });
+      return res.status(400).json({ error: 'Brak plików do przesłania' });
     }
 
     // Walidacja liczby plików

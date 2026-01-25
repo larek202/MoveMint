@@ -1,11 +1,15 @@
 export const Colors = {
-  background: '#F8FAFF',
+  background: '#F2F6FF',
   surface: '#FFFFFF',
-  primary: '#1D73FF',
-  secondary: '#33C6AC',
-  accent: '#FF6B35',
-  textPrimary: '#0F172A',
-  textSecondary: '#475467',
-  border: '#E2E8F0',
+  primary: '#2563EB',
+  secondary: '#3B82F6',
+  accent: '#60A5FA',
+  danger: '#f15c5c',
+  textPrimary: '#0B1220',
+  textSecondary: '#475569',
+  border: '#D7E0F0',
 };
+
+
+
 

@@ -29,3 +29,6 @@ const favoritesSlice = createSlice({
 export const { addFavorite, removeFavorite, setFavorites } = favoritesSlice.actions;
 export default favoritesSlice.reducer;
 
+
+
+

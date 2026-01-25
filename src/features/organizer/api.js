@@ -40,11 +40,24 @@ export const organizerApi = createApi({
       }),
       providesTags: ['Organizer'],
     }),
+    // Обновить профиль организатора
+    updateOrganizerProfile: builder.mutation({
+      query: (organizationData) => ({
+        url: '/organizer/profile',
+        method: 'PUT',
+        body: organizationData,
+      }),
+      invalidatesTags: ['Organizer'],
+    }),
   }),
 });
 
 export const {
   useRegisterOrganizerMutation,
   useGetOrganizerProfileQuery,
+  useUpdateOrganizerProfileMutation,
 } = organizerApi;
+
+
+
 

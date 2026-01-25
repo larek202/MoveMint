@@ -21,6 +21,22 @@ const bookingSchema = new mongoose.Schema({
     enum: ['pending', 'confirmed', 'cancelled'],
     default: 'confirmed',
   },
+  reminder24Sent: {
+    type: Boolean,
+    default: false,
+  },
+  reminder1Sent: {
+    type: Boolean,
+    default: false,
+  },
+  emailReminder24Sent: {
+    type: Boolean,
+    default: false,
+  },
+  emailReminder1Sent: {
+    type: Boolean,
+    default: false,
+  },
   createdAt: {
     type: Date,
     default: Date.now,

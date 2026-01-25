@@ -26,12 +26,12 @@ const LoginScreen = ({ navigation }) => {
   const handleLogin = async () => {
     // Walidacja
     if (!email.trim()) {
-      Alert.alert('Błąd', 'Wpisz email');
+      Alert.alert('Błąd', 'Wpisz e-mail');
       return;
     }
 
     if (!email.includes('@')) {
-      Alert.alert('Błąd', 'Wpisz poprawny email');
+      Alert.alert('Błąd', 'Wpisz poprawny e-mail');
       return;
     }
 
@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 20,
   },
   logoContainer: {
     flexDirection: 'row',

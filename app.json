@@ -21,13 +21,55 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "package": "com.anonymous.dyplomapp",
+      "googleServicesFile": "./google-services.json",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyD4dFdtB_tc_zEqiAb3-PO_6MnKLo_nAYw"
+        }
+      },
+      "permissions": [
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "extra": {
+      "projectId": "ffe81dca-e768-4b0f-a1d9-3345a6d92fbf",
+      "eas": {
+        "projectId": "ffe81dca-e768-4b0f-a1d9-3345a6d92fbf"
+      }
+    },
     "plugins": [
-      "@react-native-community/datetimepicker"
-    ]
+      "@react-native-community/datetimepicker",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Zezwól aplikacji na dostęp do lokalizacji, aby wyświetlić mapę."
+        }
+      ],
+      [
+        "expo-maps",
+        {
+          "apiKey": {
+            "android": "AIzaSyD4dFdtB_tc_zEqiAb3-PO_6MnKLo_nAYw",
+            "ios": "AIzaSyD4dFdtB_tc_zEqiAb3-PO_6MnKLo_nAYw"
+          }
+        }
+      ],
+      "./app.plugin.js"
+    ],
+    "owner": "larek202"
   }
 }

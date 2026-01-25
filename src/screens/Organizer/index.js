@@ -10,12 +10,14 @@ import {
   StatusBar,
   ActivityIndicator,
   RefreshControl,
+  Image,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
 import { useListEventsQuery } from '../../features/events/api';
 import { useGetBookingsQuery } from '../../features/bookings/api';
 import { useGetFavoritesCountsQuery } from '../../features/favorites/api';
+import { useGetOrganizerProfileQuery } from '../../features/organizer/api';
 import { Colors } from '../../styles/colors';
 
 const OrganizerScreen = () => {
@@ -30,6 +32,19 @@ const OrganizerScreen = () => {
     { organizerId: user?._id || user?.id, limit: 100 },
     { skip: !user }
   );
+  const { data: organizerProfileData } = useGetOrganizerProfileQuery(undefined, { skip: !user });
+  const organizerProfile =
+    organizerProfileData?.organization ||
+    organizerProfileData?.organizer ||
+    organizerProfileData?.profile ||
+    organizerProfileData ||
+    {};
+  const organizerAddress = useMemo(() => {
+    if (!organizerProfile?.address) return '';
+    if (typeof organizerProfile.address === 'string') return organizerProfile.address;
+    const { street, city: addressCity, zipCode, country } = organizerProfile.address || {};
+    return [street, addressCity, zipCode, country].filter(Boolean).join(', ');
+  }, [organizerProfile]);
 
   // Нормализуем ответ API и фильтруем строго по организатору на клиенте,
   // если backend вдруг не применил фильтр.
@@ -115,6 +130,49 @@ const OrganizerScreen = () => {
   const renderHeader = () => (
     <View style={styles.header}>
       <Text style={styles.title}>Panel organizatora</Text>
+      <View style={styles.organizerCard}>
+        <View style={styles.organizerHeader}>
+          {organizerProfile.logoUrl ? (
+            <Image source={{ uri: organizerProfile.logoUrl }} style={styles.organizerLogo} />
+          ) : null}
+          <View style={styles.organizerHeaderText}>
+            <Text style={styles.organizerName}>
+              {organizerProfile.name || 'Organizator'}
+            </Text>
+            {organizerProfile.city ? (
+              <Text style={styles.organizerCity}>{organizerProfile.city}</Text>
+            ) : null}
+          </View>
+        </View>
+        {organizerProfile.description ? (
+          <Text style={styles.organizerDescription}>{organizerProfile.description}</Text>
+        ) : null}
+        {[
+          { label: 'Adres', value: organizerAddress },
+          { label: 'E-mail', value: organizerProfile.contactEmail },
+          { label: 'Telefon', value: organizerProfile.contactPhone },
+          { label: 'Strona', value: organizerProfile.website },
+          { label: 'NIP', value: organizerProfile.nip },
+          { label: 'REGON', value: organizerProfile.regon },
+          { label: 'Facebook', value: organizerProfile.facebook },
+          { label: 'Instagram', value: organizerProfile.instagram },
+        ]
+          .filter((item) => item.value)
+          .map((item) => (
+            <View key={item.label} style={styles.organizerRow}>
+              <Text style={styles.organizerLabel}>{item.label}</Text>
+              <Text style={styles.organizerValue} numberOfLines={1}>
+                {item.value}
+              </Text>
+            </View>
+          ))}
+        <TouchableOpacity
+          style={styles.organizerEditButton}
+          onPress={() => navigation.navigate('BecomeOrganizer', { mode: 'edit' })}
+        >
+          <Text style={styles.organizerEditText}>Edytuj dane organizatora</Text>
+        </TouchableOpacity>
+      </View>
       <View style={styles.statRow}>
         <View style={styles.statCard}>
           <Text style={styles.statLabel}>Rezerwacje</Text>
@@ -202,19 +260,86 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 0,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 16,
   },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
     paddingHorizontal: 20,
-    paddingTop: 24,
+    paddingTop: 0,
   },
   title: {
     fontSize: 24,
     fontWeight: '700',
     color: Colors.textPrimary,
     marginBottom: 16,
+  },
+  organizerCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 20,
+  },
+  organizerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  organizerHeaderText: {
+    flex: 1,
+  },
+  organizerLogo: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    marginRight: 12,
+    backgroundColor: Colors.border,
+  },
+  organizerName: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  organizerCity: {
+    color: Colors.textSecondary,
+    marginTop: 2,
+    fontSize: 12,
+  },
+  organizerDescription: {
+    color: Colors.textSecondary,
+    marginBottom: 8,
+    lineHeight: 20,
+  },
+  organizerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 6,
+  },
+  organizerLabel: {
+    color: Colors.textSecondary,
+    fontSize: 12,
+  },
+  organizerValue: {
+    color: Colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 10,
+    flex: 1,
+    textAlign: 'right',
+  },
+  organizerEditButton: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  organizerEditText: {
+    color: Colors.primary,
+    fontWeight: '700',
   },
   statRow: {
     flexDirection: 'row',
@@ -231,8 +356,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   header: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
+    paddingHorizontal: 0,
+    paddingTop: 0,
   },
   statLabel: {
     color: Colors.textSecondary,
@@ -306,6 +431,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 24,
+    paddingHorizontal: 20,
   },
   eventActions: {
     flexDirection: 'row',
@@ -342,4 +468,3 @@ const styles = StyleSheet.create({
 });
 
 export default OrganizerScreen;
-

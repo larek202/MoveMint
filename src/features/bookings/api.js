@@ -132,3 +132,6 @@ export const bookingsApi = createApi({
 
 export const { useGetBookingsQuery, useCreateBookingMutation, useDeleteBookingMutation } = bookingsApi;
 
+
+
+

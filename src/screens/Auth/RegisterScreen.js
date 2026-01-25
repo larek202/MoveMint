@@ -63,12 +63,12 @@ const RegisterScreen = ({ navigation }) => {
     }
 
     if (!email.trim()) {
-      Alert.alert('Błąd', 'Wpisz email');
+      Alert.alert('Błąd', 'Wpisz e-mail');
       return;
     }
 
     if (!email.includes('@')) {
-      Alert.alert('Błąd', 'Wpisz poprawny email');
+      Alert.alert('Błąd', 'Wpisz poprawny e-mail');
       return;
     }
 
@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 12,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 16,
   },
   container: {
     flex: 1,
@@ -264,8 +264,8 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingHorizontal: 24,
-    paddingTop: 12,
+    paddingHorizontal: 20,
+    paddingTop: 0,
     paddingBottom: 48,
   },
   header: {

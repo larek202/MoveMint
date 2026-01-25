@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Event = require('../models/Event');
 const User = require('../models/User');
+const Organization = require('../models/Organization');
 
 // Middleware для проверки аутентификации
 const authenticate = async (req, res, next) => {
@@ -62,11 +63,31 @@ router.get('/', async (req, res) => {
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(parseInt(limit));
+
+    const organizerIds = events
+      .map((event) => event.organizerId?._id || event.organizerId)
+      .filter(Boolean);
+    const organizations = organizerIds.length
+      ? await Organization.find({ userId: { $in: organizerIds } }).select('userId name')
+      : [];
+    const orgNameByUserId = organizations.reduce((acc, org) => {
+      acc[org.userId.toString()] = org.name;
+      return acc;
+    }, {});
+
+    const mappedEvents = events.map((event) => {
+      const ev = event.toObject ? event.toObject() : event;
+      const organizerId = ev.organizerId?._id || ev.organizerId;
+      return {
+        ...ev,
+        organizationName: organizerId ? orgNameByUserId[organizerId.toString()] : undefined,
+      };
+    });
     
     const total = await Event.countDocuments(query);
     
     res.json({
-      events,
+      events: mappedEvents,
       pagination: {
         page: parseInt(page),
         limit: parseInt(limit),
@@ -89,7 +110,18 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Событие не найдено' });
     }
     
-    res.json(event);
+    const organizerId = event.organizerId?._id || event.organizerId;
+    const organization = organizerId
+      ? await Organization.findOne({ userId: organizerId }).select(
+          'name description contactEmail contactPhone website city logoUrl nip regon facebook instagram address'
+        )
+      : null;
+    const response = event.toObject ? event.toObject() : event;
+    res.json({
+      ...response,
+      organizationName: organization?.name,
+      organization,
+    });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

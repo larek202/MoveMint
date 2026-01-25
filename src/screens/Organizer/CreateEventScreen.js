@@ -238,37 +238,50 @@ const CreateEventScreen = ({ navigation }) => {
               placeholder="Wpisz własną kategorię"
             />
           )}
-          <GooglePlacesAutocomplete
-            key="city"
-            label="Miasto *"
-            value={city}
-            onChange={setCity}
-            placeholder="Wybierz miasto z listy"
-            type="cities"
-            required
-            onPlaceSelect={(place) => {
-              // Устанавливаем только название города
-              setCity(place.city || place.description);
-            }}
-          />
-          <GooglePlacesAutocomplete
-            key="address"
-            label="Adres ulicy *"
-            value={address}
-            onChange={setAddress}
-            placeholder="Wybierz adres ulicy z listy"
-            type="address"
-            required
-            onPlaceSelect={(place) => {
-              // Устанавливаем только адрес улицы
-              setAddress(place.street || '');
-              // Сохраняем почтовый код
-              if (place.postalCode) {
-                setPostalCode(place.postalCode);
-              }
-              setLocationData(place);
-            }}
-          />
+          <View style={styles.autocompleteWrapperTop}>
+            <GooglePlacesAutocomplete
+              key="city"
+              label="Miasto *"
+              value={city}
+              onChange={setCity}
+              placeholder="Wybierz miasto z listy"
+              type="cities"
+              required
+              onPlaceSelect={(place) => {
+                // Устанавливаем только название города
+                setCity(place.city || place.description);
+              }}
+            />
+          </View>
+          <View style={styles.autocompleteWrapperBottom}>
+            <GooglePlacesAutocomplete
+              key="address"
+              label="Adres ulicy *"
+              value={address}
+              onChange={setAddress}
+              placeholder="Wybierz adres ulicy z listy"
+              type="address"
+              required
+              disableValidation={true}
+              onPlaceSelect={(place) => {
+                // Ustawiamy адрес без miasta i kraju (ulica + numer)
+                const rawAddress = place.address || place.description || '';
+                if (rawAddress) {
+                  const firstPart = rawAddress.split(',')[0].trim();
+                  setAddress(firstPart);
+                } else if (place.street) {
+                  setAddress(place.street);
+                } else {
+                  setAddress('');
+                }
+                // Сохраняем почтовый код
+                if (place.postalCode) {
+                  setPostalCode(place.postalCode);
+                }
+                setLocationData(place);
+              }}
+            />
+          </View>
           <TextInputField
             key="postalCode"
             label="Kod pocztowy *"
@@ -353,10 +366,12 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 0,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 16,
   },
   scrollContent: {
-    padding: 24,
+    paddingHorizontal: 20,
+    paddingTop: 0,
+    paddingBottom: 24,
   },
   title: {
     fontSize: 24,
@@ -371,6 +386,14 @@ const styles = StyleSheet.create({
   },
   form: {
     marginBottom: 24,
+  },
+  autocompleteWrapperTop: {
+    zIndex: 50,
+    elevation: 50,
+  },
+  autocompleteWrapperBottom: {
+    zIndex: 40,
+    elevation: 40,
   },
   submitButton: {
     marginTop: 16,

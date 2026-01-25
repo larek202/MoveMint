@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { store } from './store';
-import { setCredentials, setLoading } from '../features/auth';
+import { setCredentials, setLoading, updateUser } from '../features/auth';
 import { authApi } from '../features/auth/api';
 import { favoritesApi } from '../features/favorites/api';
 import { bookingsApi } from '../features/bookings/api';
@@ -30,6 +30,15 @@ export const initAuth = async () => {
       }));
 
       const userId = result.data.user.id || result.data.user._id;
+      const storageKey = `push_enabled_${userId || 'guest'}`;
+      const storedPush = await AsyncStorage.getItem(storageKey);
+      if (storedPush !== null && typeof result.data.user.pushEnabled !== 'boolean') {
+        const enabled = storedPush === '1';
+        store.dispatch(updateUser({ pushEnabled: enabled }));
+        store.dispatch(
+          authApi.endpoints.updateNotifications.initiate({ pushEnabled: enabled })
+        );
+      }
       // Загружаем избранное пользователя из backend (ключуем по userId)
       store.dispatch(
         favoritesApi.endpoints.getFavorites.initiate(
@@ -55,4 +64,7 @@ export const initAuth = async () => {
     store.dispatch(setLoading(false));
   }
 };
+
+
+
 

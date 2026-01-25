@@ -9,6 +9,7 @@ import BookingScreen from '../../screens/Booking';
 import EventDetailsScreen from '../../screens/EventDetails';
 import FavoritesScreen from '../../screens/Favorites';
 import OrganizerRegistrationScreen from '../../screens/Organizer/RegistrationScreen';
+import OrganizerInfoScreen from '../../screens/Organizer/OrganizerInfoScreen';
 import ProfileScreen from '../../screens/Profile';
 import ProfileSettingsScreen from '../../screens/Profile/SettingsScreen';
 import ChangePasswordScreen from '../../screens/Profile/ChangePasswordScreen';
@@ -26,6 +27,7 @@ const createStack = (name, Component, extraScreens = []) => {
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name={name} component={Component} />
       <Stack.Screen name="EventDetails" component={EventDetailsScreen} />
+      <Stack.Screen name="OrganizerInfo" component={OrganizerInfoScreen} />
       {extraScreens.map(({ name: screenName, component }) => (
         <Stack.Screen key={screenName} name={screenName} component={component} />
       ))}
@@ -44,6 +46,7 @@ const ProfileStackNavigator = createStack('Profile', ProfileScreen, [
   { name: 'ChangePassword', component: ChangePasswordScreen },
   { name: 'BecomeOrganizer', component: OrganizerRegistrationScreen },
   { name: 'Favorites', component: FavoritesScreen },
+  { name: 'OrganizerPanel', component: OrganizerNavigator },
 ]);
 const MapStackNavigator = createStack('Map', MapScreen);
 
@@ -82,7 +85,7 @@ const AppTabs = ({ role }) => (
       };
     }}
   >
-    <Tab.Screen name="HomeTab" component={HomeStackNavigator} options={{ title: 'Home' }} />
+    <Tab.Screen name="HomeTab" component={HomeStackNavigator} options={{ title: 'Główna' }} />
     <Tab.Screen name="MapTab" component={MapStackNavigator} options={{ title: 'Mapa' }} />
     <Tab.Screen
       name="SearchTab"
@@ -99,13 +102,6 @@ const AppTabs = ({ role }) => (
       component={ProfileStackNavigator}
       options={{ title: 'Profil' }}
     />
-    {role === 'organizer' && (
-      <Tab.Screen
-        name="OrganizerTab"
-        component={OrganizerNavigator}
-        options={{ title: 'Organizator' }}
-      />
-    )}
   </Tab.Navigator>
 );
 

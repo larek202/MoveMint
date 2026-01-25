@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   label: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
     color: Colors.textPrimary,
     marginBottom: 8,
@@ -176,4 +176,7 @@ const styles = StyleSheet.create({
 });
 
 export default DateTimePickerField;
+
+
+
 

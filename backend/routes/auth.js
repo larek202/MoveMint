@@ -28,7 +28,7 @@ router.post('/register', async (req, res) => {
     // Walidacja
     if (!finalName || !email || !password) {
       return res.status(400).json({ 
-        error: 'Imię, nazwisko i email są wymagane' 
+        error: 'Imię, nazwisko i e-mail są wymagane' 
       });
     }
 
@@ -42,7 +42,7 @@ router.post('/register', async (req, res) => {
     const existingUser = await User.findOne({ email: email.toLowerCase() });
     if (existingUser) {
       return res.status(400).json({ 
-        error: 'Użytkownik z takim emailem już istnieje' 
+        error: 'Użytkownik z takim adresem e-mail już istnieje' 
       });
     }
 
@@ -55,6 +55,8 @@ router.post('/register', async (req, res) => {
       password,
       role,
       avatar,
+      pushEnabled: true,
+      emailEnabled: true,
     });
 
     await user.save();
@@ -71,6 +73,8 @@ router.post('/register', async (req, res) => {
       email: user.email,
       role: user.role,
       avatar: user.avatar,
+      pushEnabled: user.pushEnabled,
+      emailEnabled: user.emailEnabled,
     };
 
     res.status(201).json({
@@ -93,7 +97,7 @@ router.post('/login', async (req, res) => {
     // Walidacja
     if (!email || !password) {
       return res.status(400).json({ 
-        error: 'Email i hasło są wymagane' 
+        error: 'E-mail i hasło są wymagane' 
       });
     }
 
@@ -101,7 +105,7 @@ router.post('/login', async (req, res) => {
     const user = await User.findOne({ email: email.toLowerCase() });
     if (!user) {
       return res.status(401).json({ 
-        error: 'Nieprawidłowy email lub hasło' 
+        error: 'Nieprawidłowy e-mail lub hasło' 
       });
     }
 
@@ -109,7 +113,7 @@ router.post('/login', async (req, res) => {
     const isPasswordValid = await user.comparePassword(password);
     if (!isPasswordValid) {
       return res.status(401).json({ 
-        error: 'Nieprawidłowy email lub hasło' 
+        error: 'Nieprawidłowy e-mail lub hasło' 
       });
     }
 
@@ -125,6 +129,8 @@ router.post('/login', async (req, res) => {
       email: user.email,
       role: user.role,
       avatar: user.avatar,
+      pushEnabled: user.pushEnabled,
+      emailEnabled: user.emailEnabled,
     };
 
     res.json({
@@ -162,6 +168,8 @@ router.get('/me', async (req, res) => {
       email: user.email,
       role: user.role,
       avatar: user.avatar,
+      pushEnabled: user.pushEnabled,
+      emailEnabled: user.emailEnabled,
     };
 
     res.json({ user: userResponse });
@@ -183,7 +191,7 @@ router.put('/profile', async (req, res) => {
 
     const { firstName, lastName, name, email } = req.body;
     if (!email) {
-      return res.status(400).json({ error: 'Email jest wymagany' });
+      return res.status(400).json({ error: 'E-mail jest wymagany' });
     }
 
     const user = await User.findById(userId);
@@ -216,6 +224,8 @@ router.put('/profile', async (req, res) => {
       email: user.email,
       role: user.role,
       avatar: user.avatar,
+      pushEnabled: user.pushEnabled,
+      emailEnabled: user.emailEnabled,
     };
 
     res.json({ user: userResponse });
@@ -223,6 +233,43 @@ router.put('/profile', async (req, res) => {
     if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
       return res.status(401).json({ error: 'Nieprawidłowy lub wygasły token' });
     }
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// PUT /api/auth/notifications - Aktualizacja ustawień powiadomień
+router.put('/notifications', async (req, res) => {
+  try {
+    const userId = getUserIdFromRequest(req);
+    if (!userId) {
+      return res.status(401).json({ error: 'Brak tokenu' });
+    }
+    const { pushEnabled, emailEnabled } = req.body || {};
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ error: 'Użytkownik nie znaleziony' });
+    }
+    if (typeof pushEnabled === 'boolean') {
+      user.pushEnabled = pushEnabled;
+    }
+    if (typeof emailEnabled === 'boolean') {
+      user.emailEnabled = emailEnabled;
+    }
+    await user.save();
+    res.json({
+      user: {
+        id: user._id,
+        name: user.name,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        role: user.role,
+        avatar: user.avatar,
+        pushEnabled: user.pushEnabled,
+        emailEnabled: user.emailEnabled,
+      },
+    });
+  } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });

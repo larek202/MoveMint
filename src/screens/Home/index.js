@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useState, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,9 @@ import {
   Platform,
   StatusBar,
   RefreshControl,
+  ScrollView,
 } from 'react-native';
+import * as Location from 'expo-location';
 import { useSelector, useDispatch } from 'react-redux';
 import { useListEventsQuery } from '../../features/events/api';
 import { useCreateBookingMutation, useGetBookingsQuery, useDeleteBookingMutation } from '../../features/bookings/api';
@@ -18,6 +20,19 @@ import { Colors } from '../../styles/colors';
 import TextInputField from '../../components/Forms/TextInputField';
 import { addFavorite, removeFavorite } from '../../features/favorites';
 import { useAddFavoriteMutation, useRemoveFavoriteMutation } from '../../features/favorites/api';
+
+const TOP_CITIES = [
+  'Warszawa',
+  'Kraków',
+  'Łódź',
+  'Wrocław',
+  'Poznań',
+  'Gdańsk',
+  'Szczecin',
+  'Bydgoszcz',
+  'Lublin',
+  'Białystok',
+];
 
 const HomeScreen = ({ navigation }) => {
   const eventsFromStore = useSelector((state) => state.events.list);
@@ -43,9 +58,14 @@ const HomeScreen = ({ navigation }) => {
   const [cancelBooking] = useDeleteBookingMutation();
   useGetBookingsQuery({ userId }, { skip: !isAuthenticated, refetchOnMountOrArgChange: true });
   const events = asyncEvents ?? eventsFromStore;
-  const cities = Array.from(new Set(events.map((event) => event.city)));
-  const [selectedCity, setSelectedCity] = useState(cities[0] ?? 'Warszawa');
+  const [selectedCity, setSelectedCity] = useState(TOP_CITIES[0] ?? 'Warszawa');
+  const cities = useMemo(() => {
+    if (!selectedCity) return TOP_CITIES;
+    const rest = TOP_CITIES.filter((city) => city !== selectedCity);
+    return [selectedCity, ...rest];
+  }, [selectedCity]);
   const [customCity, setCustomCity] = useState('');
+  const manualCityRef = useRef(false);
   const normalizeId = useCallback((v) => (v?._id || v?.id || v)?.toString?.() ?? '', []);
   const bookingsList = bookings;
   const bookedSet = useMemo(
@@ -94,16 +114,63 @@ const HomeScreen = ({ navigation }) => {
 
   const activeCity = customCity.trim() || selectedCity;
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (cities.length && !cities.includes(selectedCity)) {
       setSelectedCity(cities[0]);
     }
   }, [cities, selectedCity]);
 
+  const resolveCityFromLocation = useCallback(async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') return;
+      const position = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const [place] = await Location.reverseGeocodeAsync(position.coords);
+      const cityLabel =
+        place?.city ||
+        place?.subregion ||
+        place?.region ||
+        '';
+      if (!cityLabel || manualCityRef.current) return;
+      const matched = TOP_CITIES.find(
+        (city) => city.toLowerCase() === cityLabel.toLowerCase()
+      );
+      if (matched) {
+        setSelectedCity(matched);
+        setCustomCity('');
+      } else {
+        setCustomCity(cityLabel);
+      }
+    } catch {
+      // ignore location errors
+    }
+  }, []);
+
+  useEffect(() => {
+    resolveCityFromLocation();
+  }, [resolveCityFromLocation]);
+
   const [refreshing, setRefreshing] = useState(false);
+
+  const isSameDay = useCallback((date, baseDate = new Date()) => {
+    if (!date) return false;
+    const d = new Date(date);
+    return (
+      d.getFullYear() === baseDate.getFullYear() &&
+      d.getMonth() === baseDate.getMonth() &&
+      d.getDate() === baseDate.getDate()
+    );
+  }, []);
 
   const filteredEvents = events.filter((event) =>
     activeCity ? event.city.toLowerCase().includes(activeCity.toLowerCase()) : true
+  );
+
+  const todayEvents = useMemo(
+    () => filteredEvents.filter((event) => isSameDay(event.date)),
+    [filteredEvents, isSameDay]
   );
 
   const onRefresh = useCallback(async () => {
@@ -116,7 +183,7 @@ const HomeScreen = ({ navigation }) => {
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container} key="home-container">
         <FlatList
-          data={filteredEvents || []}
+          data={todayEvents || []}
           keyExtractor={(item) => item._id || item.id || String(item)}
           renderItem={({ item }) => {
             const eventId = item._id || item.id;
@@ -165,16 +232,23 @@ const HomeScreen = ({ navigation }) => {
               )}
               <View key="city-selector" style={styles.row}>
                 <Text style={styles.sectionTitle}>Wybierz miasto</Text>
-                <Text style={styles.sectionHint}>{filteredEvents.length} wydarzenia</Text>
               </View>
               <TextInputField
                 key="custom-city-input"
                 label="Inne miasto"
                 placeholder="Wpisz nazwę miasta"
                 value={customCity}
-                onChangeText={setCustomCity}
+                onChangeText={(value) => {
+                  manualCityRef.current = true;
+                  setCustomCity(value);
+                }}
               />
-              <View key="city-chips" style={styles.chipRow}>
+              <ScrollView
+                key="city-chips"
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chipRow}
+              >
                 {cities.map((city) => (
                   <TouchableOpacity
                     key={city}
@@ -183,6 +257,7 @@ const HomeScreen = ({ navigation }) => {
                       !customCity && selectedCity === city && styles.chipActive,
                     ]}
                     onPress={() => {
+                      manualCityRef.current = true;
                       setSelectedCity(city);
                       setCustomCity('');
                     }}
@@ -197,7 +272,7 @@ const HomeScreen = ({ navigation }) => {
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </ScrollView>
               <Text key="events-title" style={styles.title}>Wydarzenia na dziś</Text>
             </View>
           }
@@ -206,7 +281,14 @@ const HomeScreen = ({ navigation }) => {
             <RefreshControl refreshing={refreshing || isFetching} onRefresh={onRefresh} />
           }
           contentContainerStyle={styles.listContent}
-          ListEmptyComponent={<Text style={styles.empty}>Brak wydarzeń w tej chwili.</Text>}
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <Text style={styles.empty}>Brak wydarzeń na dziś.</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('SearchTab')} activeOpacity={0.7}>
+                <Text style={styles.emptyLink}>Przejdź do wyszukiwania</Text>
+              </TouchableOpacity>
+            </View>
+          }
           removeClippedSubviews={false}
         />
       </View>
@@ -218,7 +300,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 0,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 16,
   },
   container: {
     flex: 1,
@@ -233,8 +315,8 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   header: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingHorizontal: 0,
+    paddingTop: 0,
   },
   subtitle: {
     color: Colors.textSecondary,
@@ -254,6 +336,15 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: Colors.textSecondary,
     marginTop: 40,
+  },
+  emptyState: {
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  emptyLink: {
+    color: Colors.primary,
+    fontWeight: '600',
+    marginTop: 8,
   },
   actionCard: {
     backgroundColor: Colors.surface,
@@ -292,8 +383,8 @@ const styles = StyleSheet.create({
   },
   chipRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     marginBottom: 20,
+    paddingRight: 8,
   },
   chip: {
     borderWidth: 1,

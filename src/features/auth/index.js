@@ -15,5 +15,9 @@ export {
   useGetMeQuery,
   useUpdateProfileMutation,
   useChangePasswordMutation,
+  useUpdateNotificationsMutation,
 } from './api';
+
+
+
 

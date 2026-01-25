@@ -39,10 +39,23 @@ const FavoritesScreen = ({ navigation }) => {
     await refetch();
     setRefreshing(false);
   }, [refetch]);
-  const favorites = events.filter((event) => {
-    const eventId = event._id || event.id;
-    return favoriteIds.includes(eventId);
-  });
+  const favorites = useMemo(() => {
+    return events
+      .filter((event) => {
+        const eventId = event._id || event.id;
+        return favoriteIds.includes(eventId);
+      })
+      .sort((a, b) => {
+        const aPast = a.date ? new Date(a.date).getTime() < Date.now() : false;
+        const bPast = b.date ? new Date(b.date).getTime() < Date.now() : false;
+        if (aPast !== bPast) {
+          return aPast ? 1 : -1;
+        }
+        const aTime = a.date ? new Date(a.date).getTime() : Number.MAX_SAFE_INTEGER;
+        const bTime = b.date ? new Date(b.date).getTime() : Number.MAX_SAFE_INTEGER;
+        return aTime - bTime;
+      });
+  }, [events, favoriteIds]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -53,37 +66,40 @@ const FavoritesScreen = ({ navigation }) => {
           keyExtractor={(item) => item._id || item.id || String(item)}
           renderItem={({ item }) => {
             const eventId = item._id || item.id;
+            const isPast = item.date ? new Date(item.date).getTime() < Date.now() : false;
             return (
-              <EventCard
-                item={item}
-                onPress={() => navigation.navigate('EventDetails', { eventId })}
-                isFavorite
-                onFavoriteToggle={async () => {
-                  dispatch(removeFavorite(eventId));
-                  try {
-                    await removeFavoriteApi(eventId);
-                  } catch {
-                    dispatch(addFavorite(eventId));
-                  }
-                }}
-                bookingState={
-                  bookedSet.has(normalizeId(eventId))
-                    ? 'booked'
-                    : 'free'
-                }
-                onBook={async () => {
-                  const already = bookedSet.has(normalizeId(eventId));
-                  try {
-                    if (already) {
-                      await cancelBooking({ eventId }).unwrap();
-                    } else {
-                      // no-op here (favorites screen), but could add createBooking if needed
+              <View style={isPast ? styles.pastCard : null}>
+                <EventCard
+                  item={item}
+                  onPress={() => navigation.navigate('EventDetails', { eventId })}
+                  isFavorite
+                  onFavoriteToggle={async () => {
+                    dispatch(removeFavorite(eventId));
+                    try {
+                      await removeFavoriteApi(eventId);
+                    } catch {
+                      dispatch(addFavorite(eventId));
                     }
-                  } catch (e) {
-                    // ignore
+                  }}
+                  bookingState={
+                    bookedSet.has(normalizeId(eventId))
+                      ? 'booked'
+                      : 'free'
                   }
-                }}
-              />
+                  onBook={async () => {
+                    const already = bookedSet.has(normalizeId(eventId));
+                    try {
+                      if (already) {
+                        await cancelBooking({ eventId }).unwrap();
+                      } else {
+                        // no-op here (favorites screen), but could add createBooking if needed
+                      }
+                    } catch (e) {
+                      // ignore
+                    }
+                  }}
+                />
+              </View>
             );
           }}
           ListEmptyComponent={<Text style={styles.empty}>Nie dodałeś jeszcze ulubionych wydarzeń.</Text>}
@@ -101,22 +117,25 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 0,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 16,
   },
   container: {
     flex: 1,
     backgroundColor: Colors.background,
     paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingTop: 0,
   },
   title: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '700',
     color: Colors.textPrimary,
     marginBottom: 16,
   },
   listContent: {
     paddingBottom: 24,
+  },
+  pastCard: {
+    opacity: 0.55,
   },
   empty: {
     textAlign: 'center',
@@ -126,4 +145,7 @@ const styles = StyleSheet.create({
 });
 
 export default FavoritesScreen;
+
+
+
 

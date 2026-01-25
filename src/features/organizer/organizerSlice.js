@@ -29,3 +29,6 @@ const organizerSlice = createSlice({
 export const { addManagedEvent } = organizerSlice.actions;
 export default organizerSlice.reducer;
 
+
+
+

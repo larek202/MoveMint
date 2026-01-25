@@ -11,8 +11,11 @@ const uploadRoutes = require('./routes/upload');
 const favoriteRoutes = require('./routes/favorites');
 const bookingRoutes = require('./routes/bookings');
 const likeRoutes = require('./routes/likes');
+const pushTokenRoutes = require('./routes/pushTokens');
+const pushTestRoutes = require('./routes/pushTest');
 const Like = require('./models/Like');
 const User = require('./models/User');
+const { startReminderScheduler } = require('./utils/pushReminders');
 
 const app = express();
 
@@ -64,26 +67,28 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/favorites', favoriteRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/likes', likeRoutes);
+app.use('/api/push-tokens', pushTokenRoutes);
+app.use('/api/push-test', pushTestRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ 
     status: 'OK', 
-    message: 'Server is running',
-    database: 'Connected to MongoDB Atlas'
+    message: 'Serwer działa',
+    database: 'Połączono z MongoDB Atlas'
   });
 });
 
 // Обработка 404
 app.use((req, res) => {
-  res.status(404).json({ error: 'Route not found' });
+  res.status(404).json({ error: 'Nie znaleziono endpointu' });
 });
 
 // Обработка ошибок
 app.use((err, req, res, next) => {
   console.error(err.stack);
   res.status(500).json({ 
-    error: 'Internal server error',
+    error: 'Wewnętrzny błąd serwera',
     message: process.env.NODE_ENV === 'development' ? err.message : undefined
   });
 });
@@ -95,6 +100,8 @@ app.listen(PORT, () => {
   console.log(`📡 API available at http://localhost:${PORT}/api`);
   console.log(`🌐 Environment: ${process.env.NODE_ENV || 'development'}`);
 });
+
+startReminderScheduler();
 
 // Opcjonalna migracja favorites→likes (włącz przez RUN_FAV_MIGRATION=true)
 if (process.env.RUN_FAV_MIGRATION === 'true') {

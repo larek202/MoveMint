@@ -10,16 +10,34 @@ import {
   RefreshControl,
   TouchableOpacity,
 } from 'react-native';
+import { useDispatch, useSelector } from 'react-redux';
 import { Colors } from '../../styles/colors';
 import { useListEventsQuery } from '../../features/events/api';
+import {
+  useCreateBookingMutation,
+  useDeleteBookingMutation,
+  useGetBookingsQuery,
+} from '../../features/bookings/api';
 import EventCard from '../../components/EventCard';
 import TextInputField from '../../components/Forms/TextInputField';
 import CATEGORIES from '../../constants/categories';
 import CategorySelect from '../../components/Forms/CategorySelect';
 import GooglePlacesAutocomplete from '../../components/Forms/GooglePlacesAutocomplete';
 import DateTimePickerField from '../../components/Forms/DateTimePickerField';
+import { addFavorite, removeFavorite } from '../../features/favorites';
+import { useAddFavoriteMutation, useRemoveFavoriteMutation } from '../../features/favorites/api';
 
 const SearchScreen = ({ navigation }) => {
+  const dispatch = useDispatch();
+  const favoriteIds = useSelector((state) => state.favorites.ids);
+  const bookings = useSelector((state) => state.bookings.list);
+  const isAuthenticated = useSelector((state) => !!state.auth.token);
+  const userId = useSelector((state) => state.auth.user?._id || state.auth.user?.id);
+  const [addFavoriteApi] = useAddFavoriteMutation();
+  const [removeFavoriteApi] = useRemoveFavoriteMutation();
+  const [createBooking] = useCreateBookingMutation();
+  const [cancelBooking] = useDeleteBookingMutation();
+  useGetBookingsQuery({ userId }, { skip: !isAuthenticated, refetchOnMountOrArgChange: true });
   const [query, setQuery] = useState('');
   const [selectedCategories, setSelectedCategories] = useState([]);
   const [cityInput, setCityInput] = useState('');
@@ -29,6 +47,34 @@ const SearchScreen = ({ navigation }) => {
   const [selectedTimeTo, setSelectedTimeTo] = useState(null);
   const { data: events = [], refetch, isFetching } = useListEventsQuery();
   const [refreshing, setRefreshing] = useState(false);
+  const normalizeId = useCallback((v) => (v?._id || v?.id || v)?.toString?.() ?? '', []);
+  const bookingsList = bookings;
+  const bookedSet = useMemo(
+    () => new Set((bookingsList || []).map((b) => normalizeId(b.eventId))),
+    [bookingsList, normalizeId]
+  );
+  const toggleFavorite = useCallback(
+    async (eventId) => {
+      if (!eventId) return;
+      const isFav = favoriteIds.includes(eventId);
+      try {
+        if (isFav) {
+          dispatch(removeFavorite(eventId));
+          await removeFavoriteApi(eventId);
+        } else {
+          dispatch(addFavorite(eventId));
+          await addFavoriteApi(eventId);
+        }
+      } catch {
+        if (isFav) {
+          dispatch(addFavorite(eventId));
+        } else {
+          dispatch(removeFavorite(eventId));
+        }
+      }
+    },
+    [dispatch, addFavoriteApi, removeFavoriteApi, favoriteIds]
+  );
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await refetch();
@@ -41,7 +87,11 @@ const SearchScreen = ({ navigation }) => {
   );
 
   const filteredEvents = useMemo(() => {
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
     return (events || []).filter((event) => {
+      const eventDate = event.date ? new Date(event.date).getTime() : null;
+      const isRecentEnough = eventDate ? eventDate >= cutoff : true;
+      if (!isRecentEnough) return false;
       const normalizedQuery = query.toLowerCase();
       const matchesQuery =
         query === '' ||
@@ -52,18 +102,18 @@ const SearchScreen = ({ navigation }) => {
       const matchesCity =
         !selectedCity ||
         event.city?.toLowerCase?.().includes(selectedCity.toLowerCase());
-      const eventDate = event.date ? new Date(event.date) : null;
+      const eventDateObj = event.date ? new Date(event.date) : null;
       const matchesDate =
         !selectedDate ||
-        (eventDate &&
-          eventDate.getFullYear() === new Date(selectedDate).getFullYear() &&
-          eventDate.getMonth() === new Date(selectedDate).getMonth() &&
-          eventDate.getDate() === new Date(selectedDate).getDate());
+        (eventDateObj &&
+          eventDateObj.getFullYear() === new Date(selectedDate).getFullYear() &&
+          eventDateObj.getMonth() === new Date(selectedDate).getMonth() &&
+          eventDateObj.getDate() === new Date(selectedDate).getDate());
       const matchesTime =
         (!selectedTimeFrom && !selectedTimeTo) ||
-        (eventDate &&
+        (eventDateObj &&
           (() => {
-            const evMins = eventDate.getHours() * 60 + eventDate.getMinutes();
+            const evMins = eventDateObj.getHours() * 60 + eventDateObj.getMinutes();
             const fromMins = selectedTimeFrom
               ? new Date(selectedTimeFrom).getHours() * 60 +
                 new Date(selectedTimeFrom).getMinutes()
@@ -96,6 +146,24 @@ const SearchScreen = ({ navigation }) => {
             <EventCard
               item={item}
               onPress={() => navigation.navigate('EventDetails', { eventId })}
+              isFavorite={favoriteIds.includes(eventId)}
+              onFavoriteToggle={() => toggleFavorite(eventId)}
+              bookingState={
+                bookedSet.has(normalizeId(eventId)) ? 'booked' : 'free'
+              }
+              onBook={async () => {
+                if (!eventId) return;
+                const already = bookedSet.has(normalizeId(eventId));
+                try {
+                  if (already) {
+                    await cancelBooking({ eventId }).unwrap();
+                  } else {
+                    await createBooking({ eventId }).unwrap();
+                  }
+                } catch (e) {
+                  console.warn('Booking toggle failed', e);
+                }
+              }}
             />
           );
         }}
@@ -203,11 +271,11 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 0,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 16,
   },
   header: {
-    paddingHorizontal: 20,
-    paddingTop: 24,
+    paddingHorizontal: 0,
+    paddingTop: 0,
     position: 'relative',
     zIndex: 20,
     elevation: 0,

@@ -33,7 +33,20 @@ const authenticate = async (req, res, next) => {
 // POST /api/organizer/register - Регистрация организатора
 router.post('/register', authenticate, async (req, res) => {
   try {
-    const { name, description, contactEmail, contactPhone, website, address } = req.body;
+    const {
+      name,
+      description,
+      contactEmail,
+      contactPhone,
+      website,
+      address,
+      city,
+      logoUrl,
+      nip,
+      regon,
+      facebook,
+      instagram,
+    } = req.body;
 
     // Валидация
     if (!name || !name.trim()) {
@@ -58,6 +71,19 @@ router.post('/register', authenticate, async (req, res) => {
     }
 
     // Создание организации
+    const cityValue = city?.trim();
+    const addressValue =
+      typeof address === 'object' && address
+        ? {
+            street: address.street?.trim(),
+            city: address.city?.trim() || cityValue,
+            zipCode: address.zipCode?.trim(),
+            country: address.country?.trim(),
+          }
+        : address?.trim() || cityValue
+        ? { street: address?.trim(), city: cityValue }
+        : undefined;
+
     const organization = new Organization({
       userId: req.user._id,
       name: name.trim(),
@@ -65,7 +91,13 @@ router.post('/register', authenticate, async (req, res) => {
       contactEmail: contactEmail?.trim(),
       contactPhone: contactPhone?.trim(),
       website: website?.trim(),
-      address,
+      address: addressValue,
+      city: cityValue,
+      logoUrl: logoUrl?.trim(),
+      nip: nip?.trim(),
+      regon: regon?.trim(),
+      facebook: facebook?.trim(),
+      instagram: instagram?.trim(),
       status: 'approved', // Автоматическое одобрение для упрощения
     });
 
@@ -117,7 +149,72 @@ router.get('/profile', authenticate, async (req, res) => {
   }
 });
 
+// PUT /api/organizer/profile - Обновить профиль организатора
+router.put('/profile', authenticate, async (req, res) => {
+  try {
+    if (req.user.role !== 'organizer') {
+      return res.status(403).json({ error: 'Доступ запрещен. Требуется роль организатора' });
+    }
+
+    const organization = await Organization.findOne({ userId: req.user._id });
+    if (!organization) {
+      return res.status(404).json({ error: 'Организация не найдена' });
+    }
+
+    const updatableFields = [
+      'name',
+      'description',
+      'contactEmail',
+      'contactPhone',
+      'website',
+      'city',
+      'logoUrl',
+      'nip',
+      'regon',
+      'facebook',
+      'instagram',
+    ];
+
+    updatableFields.forEach((field) => {
+      if (typeof req.body[field] !== 'undefined') {
+        const value = typeof req.body[field] === 'string' ? req.body[field].trim() : req.body[field];
+        organization[field] = value === '' ? undefined : value;
+      }
+    });
+
+    if (typeof req.body.address !== 'undefined') {
+      const address = req.body.address;
+      if (typeof address === 'object' && address) {
+        organization.address = {
+          ...organization.address?.toObject?.(),
+          street: address.street?.trim(),
+          city: address.city?.trim() || organization.city,
+          zipCode: address.zipCode?.trim(),
+          country: address.country?.trim(),
+        };
+      } else {
+        const streetValue = typeof address === 'string' ? address.trim() : undefined;
+        const cityValue =
+          typeof req.body.city === 'string' ? req.body.city.trim() : organization.city;
+        organization.address = {
+          street: streetValue || undefined,
+          city: cityValue,
+        };
+      }
+    }
+
+    await organization.save();
+
+    res.json({ organization });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 module.exports = router;
+
+
+
 
 
 

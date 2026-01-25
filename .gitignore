@@ -19,6 +19,7 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+*.keystore
 
 # Metro
 .metro-health-check*
@@ -44,6 +45,7 @@ logs/
 .expo-cli/
 .tmp/
 .cache/
+.eslintcache
 
 # Metro bundler cache
 .metro/
@@ -58,3 +60,18 @@ logs/
 # generated native folders
 /ios
 /android
+
+# native build outputs
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+ios/Pods/
+ios/build/
+
+# test coverage
+coverage/
+
+# Firebase/FCM
+google-services.json
+android/app/google-services.json
