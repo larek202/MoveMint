@@ -14,7 +14,10 @@ import {
 import { Colors } from '../../styles/colors';
 
 const OrganizerInfoScreen = ({ route }) => {
-  const organizer = route?.params?.organizer || {};
+  const organizer = useMemo(
+    () => route?.params?.organizer || {},
+    [route?.params?.organizer]
+  );
   const address = useMemo(() => {
     if (!organizer?.address) return '';
     if (typeof organizer.address === 'string') return organizer.address;

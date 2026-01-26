@@ -195,20 +195,18 @@ const MapScreen = () => {
     };
   }, [fetchUserLocation]);
 
-  const fallbackCoordinates = eventsWithCoords[0]?.location
-    ? {
-        latitude: eventsWithCoords[0].location.latitude,
-        longitude: eventsWithCoords[0].location.longitude,
-      }
-    : { latitude: 52.2297, longitude: 21.0122 };
-
-  const initialCameraPosition = useMemo(
-    () => ({
+  const initialCameraPosition = useMemo(() => {
+    const fallbackCoordinates = eventsWithCoords[0]?.location
+      ? {
+          latitude: eventsWithCoords[0].location.latitude,
+          longitude: eventsWithCoords[0].location.longitude,
+        }
+      : { latitude: 52.2297, longitude: 21.0122 };
+    return {
       coordinates: fallbackCoordinates,
       zoom: 11,
-    }),
-    [fallbackCoordinates]
-  );
+    };
+  }, [eventsWithCoords]);
 
   const mapUiSettings = useMemo(
     () =>
@@ -634,14 +632,6 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 18,
     paddingHorizontal: 16,
-  },
-  sheetHandle: {
-    alignSelf: 'center',
-    width: 42,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: Colors.border,
-    marginBottom: 10,
   },
   sheetHeader: {
     flexDirection: 'row',

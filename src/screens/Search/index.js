@@ -288,31 +288,6 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     marginBottom: 16,
   },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginBottom: 20,
-  },
-  chip: {
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 24,
-    paddingVertical: 6,
-    paddingHorizontal: 16,
-    marginRight: 8,
-    marginBottom: 12,
-    backgroundColor: Colors.surface,
-  },
-  chipActive: {
-    borderColor: Colors.primary,
-    backgroundColor: Colors.primary,
-  },
-  chipText: {
-    color: Colors.textSecondary,
-  },
-  chipTextActive: {
-    color: Colors.surface,
-  },
   cityField: {
     marginTop: 8,
     position: 'relative',
@@ -334,12 +309,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     marginTop: 8,
-  },
-  clearRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 4,
-    marginBottom: 8,
   },
   clearRowSingle: {
     flexDirection: 'row',

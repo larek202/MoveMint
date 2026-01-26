@@ -244,7 +244,7 @@ describe('Unit tests - dyplom-app', () => {
     expect(onBook).toHaveBeenCalledWith(item);
   });
 
-  test('EventCard używa placeholdera gdy brak images i image', () => {
+  test('EventCard używa lokalnego placeholdera gdy brak images i image', () => {
     const item = {
       id: 'event-999',
       title: 'Tytuł',
@@ -259,7 +259,8 @@ describe('Unit tests - dyplom-app', () => {
     const { UNSAFE_getAllByType } = render(<EventCard item={item} />);
     const [image] = UNSAFE_getAllByType(Image);
 
-    expect(image.props.source.uri).toBe('https://placehold.co/600x360?text=Wydarzenie');
+    const fallbackImage = require('../assets/icon.png');
+    expect(image.props.source).toBe(fallbackImage);
   });
 
   test('EventCard używa pola category gdy brak categories', () => {

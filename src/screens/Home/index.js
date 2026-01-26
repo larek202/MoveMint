@@ -346,14 +346,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 8,
   },
-  actionCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
   glassCard: {
     backgroundColor: 'rgba(248, 250, 255, 0.8)',
     borderRadius: 20,
@@ -365,21 +357,10 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.8,
     shadowRadius: 15,
   },
-  glassCardAccent: {
-    backgroundColor: 'rgba(255, 192, 203, 0.08)',
-    borderRadius: 20,
-    padding: 18,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 182, 193, 0.3)',
-  },
   cardTitle: {
     fontWeight: '700',
     color: Colors.textPrimary,
     marginBottom: 6,
-  },
-  cardSubtitle: {
-    color: Colors.textSecondary,
   },
   chipRow: {
     flexDirection: 'row',
@@ -414,33 +395,6 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontWeight: '700',
-    color: Colors.textPrimary,
-  },
-  sectionHint: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-  },
-  actionCardTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-    marginBottom: 4,
-  },
-  actionCardSubtitle: {
-    color: Colors.textSecondary,
-    lineHeight: 20,
-  },
-  upcomingBlock: {
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    padding: 16,
-    borderColor: Colors.border,
-    borderWidth: 1,
-    marginBottom: 16,
-  },
-  upcomingTitle: {
-    fontWeight: '600',
-    marginBottom: 8,
     color: Colors.textPrimary,
   },
   upcomingItem: {

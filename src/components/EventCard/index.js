@@ -30,10 +30,12 @@ const EventCard = ({
   onBook,
   bookingState = 'free', // 'free' | 'booked'
 }) => {
+  const fallbackImage = require('../../../assets/icon.png');
   // Используем первое изображение из массива images, если есть, иначе используем image
-  const imageUri = item.images && item.images.length > 0 
-    ? item.images[0] 
-    : (item.image || 'https://placehold.co/600x360?text=Wydarzenie');
+  const imageUri = item.images && item.images.length > 0
+    ? item.images[0]
+    : item.image;
+  const imageSource = imageUri ? { uri: imageUri } : fallbackImage;
   
   // Используем _id для MongoDB или id для других источников
   const eventId = item._id || item.id;
@@ -51,7 +53,7 @@ const EventCard = ({
   return (
     <View style={styles.card}>
       <Image
-        source={{ uri: imageUri }}
+        source={imageSource}
         style={styles.image}
         resizeMode="cover"
         onError={(error) => {

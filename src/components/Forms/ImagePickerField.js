@@ -38,6 +38,8 @@ const ImagePickerField = ({ label, images = [], onChange, maxImages = 10 }) => {
   const tapRef = useRef(null);
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
+  const fallbackImage = require('../../../assets/icon.png');
+  const fallbackImageUri = Image.resolveAssetSource(fallbackImage).uri;
   const zoomScale = useMemo(
     () => Animated.multiply(baseScale, pinchScale),
     [baseScale, pinchScale]
@@ -281,7 +283,7 @@ const ImagePickerField = ({ label, images = [], onChange, maxImages = 10 }) => {
                     >
                       <Animated.View style={styles.viewerImageWrap} collapsable={false}>
                         <Animated.Image
-                          source={{ uri: viewerImage || 'https://placehold.co/1200x800?text=Wydarzenie' }}
+                          source={{ uri: viewerImage || fallbackImageUri }}
                           style={[
                             styles.viewerImage,
                             { transform: [{ translateX }, { translateY }, { scale: zoomScale }] },

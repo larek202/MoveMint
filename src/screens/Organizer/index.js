@@ -33,12 +33,15 @@ const OrganizerScreen = () => {
     { skip: !user }
   );
   const { data: organizerProfileData } = useGetOrganizerProfileQuery(undefined, { skip: !user });
-  const organizerProfile =
-    organizerProfileData?.organization ||
-    organizerProfileData?.organizer ||
-    organizerProfileData?.profile ||
-    organizerProfileData ||
-    {};
+  const organizerProfile = useMemo(
+    () =>
+      organizerProfileData?.organization ||
+      organizerProfileData?.organizer ||
+      organizerProfileData?.profile ||
+      organizerProfileData ||
+      {},
+    [organizerProfileData]
+  );
   const organizerAddress = useMemo(() => {
     if (!organizerProfile?.address) return '';
     if (typeof organizerProfile.address === 'string') return organizerProfile.address;
@@ -84,9 +87,13 @@ const OrganizerScreen = () => {
     { userId: user?._id || user?.id, organizerId: user?._id || user?.id },
     { skip: !user, refetchOnMountOrArgChange: true, refetchOnFocus: true, refetchOnReconnect: true }
   );
-  const organizerBookings = Array.isArray(organizerBookingsData)
-    ? organizerBookingsData
-    : organizerBookingsData?.bookings || [];
+  const organizerBookings = useMemo(
+    () =>
+      Array.isArray(organizerBookingsData)
+        ? organizerBookingsData
+        : organizerBookingsData?.bookings || [],
+    [organizerBookingsData]
+  );
 
   const bookingCountByEvent = useMemo(() => {
     const counts = {};
@@ -110,7 +117,10 @@ const OrganizerScreen = () => {
       refetchOnReconnect: true,
     }
   );
-  const favoriteCountsFromServer = favoriteCountsData?.counts || {};
+  const favoriteCountsFromServer = useMemo(
+    () => favoriteCountsData?.counts || {},
+    [favoriteCountsData]
+  );
 
   const stats = useMemo(() => {
     const bookingCount = organizerBookings.filter((booking) => {
@@ -261,12 +271,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 16) : 16,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-    paddingHorizontal: 20,
-    paddingTop: 0,
   },
   title: {
     fontSize: 24,

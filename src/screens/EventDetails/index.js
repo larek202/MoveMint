@@ -67,6 +67,8 @@ const EventDetailsScreen = ({ route, navigation }) => {
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
   const heroImageWidth = screenWidth - 40;
+  const fallbackImage = require('../../../assets/icon.png');
+  const fallbackImageUri = Image.resolveAssetSource(fallbackImage).uri;
 
   const clamp = useCallback((value, min, max) => Math.min(Math.max(value, min), max), []);
   const clampTranslate = useCallback(
@@ -329,11 +331,11 @@ const EventDetailsScreen = ({ route, navigation }) => {
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     activeOpacity={0.9}
-                    onPress={() => openViewer(item || 'https://placehold.co/1200x800?text=Wydarzenie')}
+                    onPress={() => openViewer(item || fallbackImageUri)}
                     style={{ width: heroImageWidth }}
                   >
                     <Image
-                      source={{ uri: item || 'https://placehold.co/600x400?text=Wydarzenie' }}
+                      source={item ? { uri: item } : fallbackImage}
                       style={[styles.heroImage, { width: heroImageWidth }]}
                       resizeMode="cover"
                     />
@@ -343,11 +345,11 @@ const EventDetailsScreen = ({ route, navigation }) => {
             ) : (
               <TouchableOpacity
                 activeOpacity={0.9}
-                onPress={() => openViewer(gallery[0] || 'https://placehold.co/1200x800?text=Wydarzenie')}
+                onPress={() => openViewer(gallery[0] || fallbackImageUri)}
                 style={{ width: heroImageWidth }}
               >
                 <Image
-                  source={{ uri: gallery[0] || 'https://placehold.co/600x400?text=Wydarzenie' }}
+                  source={gallery[0] ? { uri: gallery[0] } : fallbackImage}
                   style={[styles.heroImage, { width: heroImageWidth }]}
                   resizeMode="cover"
                 />
@@ -473,7 +475,7 @@ const EventDetailsScreen = ({ route, navigation }) => {
                     >
                       <Animated.View style={styles.viewerImageWrap} collapsable={false}>
                         <Animated.Image
-                          source={{ uri: viewerImage || 'https://placehold.co/1200x800?text=Wydarzenie' }}
+                          source={{ uri: viewerImage || fallbackImageUri }}
                           style={[
                             styles.viewerImage,
                             { transform: [{ translateX }, { translateY }, { scale: zoomScale }] },
@@ -560,14 +562,6 @@ const styles = StyleSheet.create({
   emptyText: {
     color: Colors.textSecondary,
   },
-  headerContent: {
-    flex: 1,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-  },
   categoryRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -593,10 +587,6 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     marginBottom: 6,
   },
-  location: {
-    color: Colors.textSecondary,
-    marginBottom: 8,
-  },
   locationCard: {
     backgroundColor: Colors.surface,
     borderRadius: 16,
@@ -619,33 +609,6 @@ const styles = StyleSheet.create({
   locationSub: {
     color: Colors.textSecondary,
     marginTop: 2,
-  },
-  favoriteToggle: {
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    width: 52,
-    height: 52,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  galleryContainer: {
-    paddingVertical: 12,
-  },
-  galleryImage: {
-    width: 300,
-    height: 200,
-    borderRadius: 14,
-    marginRight: 12,
-    backgroundColor: Colors.border,
-  },
-  placeholderImage: {
-    width: '100%',
-    height: 200,
-    borderRadius: 14,
-    backgroundColor: Colors.border,
-    marginBottom: 12,
   },
   sectionTitle: {
     fontWeight: '600',
@@ -687,15 +650,6 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: Colors.border,
     marginVertical: 6,
-  },
-  infoLabel: {
-    fontSize: 13,
-    color: Colors.textSecondary,
-    marginBottom: 4,
-  },
-  infoValue: {
-    fontWeight: '600',
-    color: Colors.textPrimary,
   },
   stickyBar: {
     position: 'absolute',
