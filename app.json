@@ -26,7 +26,7 @@
       "googleServicesFile": "./google-services.json",
       "config": {
         "googleMaps": {
-          "apiKey": "AIzaSyD4dFdtB_tc_zEqiAb3-PO_6MnKLo_nAYw"
+          "apiKey": "REPLACE_WITH_GOOGLE_MAPS_API_KEY"
         }
       },
       "permissions": [
@@ -63,8 +63,8 @@
         "expo-maps",
         {
           "apiKey": {
-            "android": "AIzaSyD4dFdtB_tc_zEqiAb3-PO_6MnKLo_nAYw",
-            "ios": "AIzaSyD4dFdtB_tc_zEqiAb3-PO_6MnKLo_nAYw"
+            "android": "REPLACE_WITH_GOOGLE_MAPS_API_KEY",
+            "ios": "REPLACE_WITH_GOOGLE_MAPS_API_KEY"
           }
         }
       ],
